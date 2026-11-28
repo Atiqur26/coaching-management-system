@@ -390,10 +390,12 @@ export default function DuesPage() {
         </div>
 
         <div class="signature">
-          <p>কর্তৃপক্ষের স্বাক্ষর</p>
-          <br><br>
-          ______________________
-        </div>
+  <img
+    src="https://coaching-management-system-hazel.vercel.app/atiq-signature.jpg.jpg"
+    style="width:120px;height:55px;object-fit:contain;display:block;margin-left:auto;"
+  />
+  <p>কর্তৃপক্ষের স্বাক্ষর</p>
+</div>
 
         <script>
           window.onload = function() {
