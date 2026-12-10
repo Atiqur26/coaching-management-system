@@ -13,6 +13,7 @@ const links: [string, string, string][] = [
   ['/students', '♙', 'শিক্ষার্থী তালিকা'],
   ['/subjects', '∑', 'Honours Subject Management'],
   ['/payments', '৳', 'পেমেন্ট ও আয়'],
+  ['/payment-list', '▤', 'Payment List'],
   ['/due/add', '＋', 'Add Due'],
   ['/dues', '!', 'বকেয়া তালিকা'],
   ['/sms', '✉', 'SMS পাঠান'],
@@ -132,7 +133,6 @@ export default function DashboardLayout({
       verifySession();
     }
 
-    // Profile পেজ থেকে নাম/ছবি পরিবর্তন হলে Header Update
     function handleProfileUpdate() {
       verifySession();
     }
@@ -197,8 +197,26 @@ export default function DashboardLayout({
   }
 
   return (
-    <div className="shell">
-      <aside className="sidebar">
+    <div
+      className="shell"
+      style={{
+        display: 'flex',
+        alignItems: 'flex-start',
+      }}
+    >
+      {/* Fixed Sidebar */}
+      <aside
+        className="sidebar"
+        style={{
+          position: 'sticky',
+          top: 0,
+          height: '100vh',
+          minHeight: '100vh',
+          overflowY: 'auto',
+          flexShrink: 0,
+          alignSelf: 'flex-start',
+        }}
+      >
         <div className="brand">
           🎓 কোচিং ম্যানেজমেন্ট
         </div>
@@ -232,9 +250,24 @@ export default function DashboardLayout({
         </div>
       </aside>
 
-      <div className="main">
-        <header className="topbar">
-
+      <div
+        className="main"
+        style={{
+          flex: 1,
+          minWidth: 0,
+        }}
+      >
+        {/* Fixed Header / Admin Profile */}
+        <header
+          className="topbar"
+          style={{
+            position: 'sticky',
+            top: 0,
+            zIndex: 100,
+            background: '#ffffff',
+            minHeight: 65,
+          }}
+        >
           {/* বাম পাশে Greeting */}
           <strong
             style={{
