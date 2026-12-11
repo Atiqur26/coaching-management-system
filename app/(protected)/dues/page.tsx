@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
@@ -30,6 +31,11 @@ export default function DuesPage() {
   const [selectedMonth, setSelectedMonth] = useState('all');
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [deleting, setDeleting] = useState(false);
+
+  // Edit Month States
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editMonth, setEditMonth] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
 
   // Load Due and Payment Data
   async function loadData() {
@@ -173,6 +179,75 @@ export default function DuesPage() {
         ...new Set([...old, ...dueList.map(d => d.id)])
       ]);
     }
+  }
+
+  // Start Edit Month
+  function startEdit(due: DueRow) {
+    setEditingId(due.id);
+    setEditMonth(due.due_month.slice(0, 7));
+  }
+
+  // Save Edited Month
+  async function saveEdit() {
+    if (editingId === null || !editMonth) {
+      alert('বকেয়ার মাস নির্বাচন করুন।');
+      return;
+    }
+
+    const currentDue = dues.find(d => d.id === editingId);
+
+    if (!currentDue) {
+      alert('বকেয়ার রেকর্ড পাওয়া যায়নি।');
+      return;
+    }
+
+    // Prevent duplicate month for same student
+    const duplicate = dues.some(
+      d =>
+        d.id !== editingId &&
+        d.student_id === currentDue.student_id &&
+        d.due_month.slice(0, 7) === editMonth
+    );
+
+    if (duplicate) {
+      alert('এই শিক্ষার্থীর জন্য এই মাসের বকেয়া আগে থেকেই আছে।');
+      return;
+    }
+
+    const confirmed = confirm(
+      `বকেয়ার মাস ${formatMonth(currentDue.due_month)} থেকে ${formatMonth(editMonth)} পরিবর্তন করবেন?`
+    );
+
+    if (!confirmed) return;
+
+    setSavingEdit(true);
+
+    const { error } = await supabase
+      .from('student_dues')
+      .update({
+        due_month: `${editMonth}-01`
+      })
+      .eq('id', editingId);
+
+    setSavingEdit(false);
+
+    if (error) {
+      alert('মাস পরিবর্তন করা যায়নি: ' + error.message);
+      return;
+    }
+
+    alert('বকেয়ার মাস সফলভাবে পরিবর্তন হয়েছে।');
+
+    setEditingId(null);
+    setEditMonth('');
+
+    await loadData();
+  }
+
+  // Cancel Edit
+  function cancelEdit() {
+    setEditingId(null);
+    setEditMonth('');
   }
 
   // Delete Selected
@@ -340,7 +415,7 @@ export default function DuesPage() {
 
       <body>
         <div class="header">
-          <h2>Mathematics Coaching </h2>
+          <h2>Mathematics Coaching</h2>
           <h3>শিক্ষার্থীর বকেয়া বিবরণী</h3>
         </div>
 
@@ -390,12 +465,12 @@ export default function DuesPage() {
         </div>
 
         <div class="signature">
-  <img
-    src="https://coaching-management-system-hazel.vercel.app/atiq-signature.jpg.jpg"
-    style="width:120px;height:55px;object-fit:contain;display:block;margin-left:auto;"
-  />
-  <p>কর্তৃপক্ষের স্বাক্ষর</p>
-</div>
+          <img
+            src="https://coaching-management-system-hazel.vercel.app/atiq-signature.jpg.jpg"
+            style="width:120px;height:55px;object-fit:contain;display:block;margin-left:auto;"
+          />
+          <p>কর্তৃপক্ষের স্বাক্ষর</p>
+        </div>
 
         <script>
           window.onload = function() {
@@ -623,7 +698,7 @@ export default function DuesPage() {
                   style={{
                     width: '100%',
                     borderCollapse: 'collapse',
-                    minWidth: 650
+                    minWidth: 750
                   }}
                 >
                   <thead>
@@ -631,6 +706,7 @@ export default function DuesPage() {
                       <th style={cellStyle}>Select</th>
                       <th style={cellStyle}>ক্রমিক</th>
                       <th style={cellStyle}>বকেয়া মাস</th>
+                      <th style={cellStyle}>Edit</th>
                       <th style={cellStyle}>মোট টাকা</th>
                       <th style={cellStyle}>জমা</th>
                       <th style={cellStyle}>অবশিষ্ট বকেয়া</th>
@@ -652,7 +728,69 @@ export default function DuesPage() {
                         <td style={cellStyle}>{i + 1}</td>
 
                         <td style={cellStyle}>
-                          <strong>{formatMonth(d.due_month)}</strong>
+                          {editingId === d.id ? (
+                            <input
+                              type="month"
+                              value={editMonth}
+                              onChange={e => setEditMonth(e.target.value)}
+                              style={{
+                                padding: 7,
+                                border: '1px solid #ccc',
+                                borderRadius: 5,
+                                maxWidth: 160
+                              }}
+                            />
+                          ) : (
+                            <strong>{formatMonth(d.due_month)}</strong>
+                          )}
+                        </td>
+
+                        <td style={cellStyle}>
+                          {editingId === d.id ? (
+                            <div
+                              style={{
+                                display: 'flex',
+                                gap: 5,
+                                justifyContent: 'center',
+                                flexWrap: 'wrap'
+                              }}
+                            >
+                              <button
+                                onClick={saveEdit}
+                                disabled={savingEdit}
+                                style={{
+                                  ...buttonStyle,
+                                  background: '#15803d'
+                                }}
+                              >
+                                {savingEdit ? 'Saving...' : 'Save'}
+                              </button>
+
+                              <button
+                                onClick={cancelEdit}
+                                disabled={savingEdit}
+                                style={{
+                                  ...buttonStyle,
+                                  background: '#64748b'
+                                }}
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              onClick={() => startEdit(d)}
+                              disabled={editingId !== null}
+                              style={{
+                                ...buttonStyle,
+                                background: editingId !== null ? '#9ca3af' : '#d97706',
+                                cursor: editingId !== null ? 'not-allowed' : 'pointer',
+                                padding: '8px 12px'
+                              }}
+                            >
+                              ✏️ Edit
+                            </button>
+                          )}
                         </td>
 
                         <td style={cellStyle}>
