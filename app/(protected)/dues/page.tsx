@@ -600,6 +600,21 @@ export default function DuesPage() {
             {groupedDues.map(([studentId, studentDues]) => {
               const student = getStudent(studentDues[0] as DueRow);
 
+              const studentTotalDue = studentDues.reduce(
+                (sum, d) => sum + d.total,
+                0
+              );
+
+              const studentTotalPaid = studentDues.reduce(
+                (sum, d) => sum + d.paid,
+                0
+              );
+
+              const studentRemainingDue = studentDues.reduce(
+                (sum, d) => sum + d.remaining,
+                0
+              );
+
               return (
                 <tbody key={studentId}>
                   <tr style={{ background: '#ecfdf5' }}>
@@ -611,7 +626,33 @@ export default function DuesPage() {
                         fontWeight: 700,
                       }}
                     >
-                      {student.name} — ID: {student.student_code || studentId}
+                      <div>
+                        <div style={{ fontWeight: 700 }}>
+                          {student.name} — ID: {student.student_code || studentId}
+                        </div>
+
+                        <div
+                          style={{
+                            display: 'flex',
+                            flexWrap: 'wrap',
+                            gap: 16,
+                            marginTop: 8,
+                            alignItems: 'center',
+                          }}
+                        >
+                          <span style={{ color: '#dc2626', fontWeight: 700 }}>
+                            মোট বকেয়া: {money(studentTotalDue)}
+                          </span>
+
+                          <span style={{ color: '#15803d', fontWeight: 700 }}>
+                            মোট জমা: {money(studentTotalPaid)}
+                          </span>
+
+                          <span style={{ color: '#dc2626', fontWeight: 700 }}>
+                            অবশিষ্ট বকেয়া: {money(studentRemainingDue)}
+                          </span>
+                        </div>
+                      </div>
 
                       <button
                         onClick={() =>
@@ -621,7 +662,7 @@ export default function DuesPage() {
                           ...buttonStyle,
                           background: '#2563eb',
                           color: '#fff',
-                          marginLeft: 12,
+                          marginTop: 10,
                         }}
                       >
                         PDF Download
