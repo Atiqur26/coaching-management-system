@@ -304,7 +304,7 @@ export default function DuesPage() {
           <tr>
             <td>${index + 1}</td>
             <td>${formatMonth(d.due_month)}</td>
-            <td>${money(d.total)}</td>
+            <td class="due-amount">${money(d.total)}</td>
             <td>${money(d.paid)}</td>
             <td>${money(d.remaining)}</td>
           </tr>
@@ -361,6 +361,11 @@ export default function DuesPage() {
             background: #eeeeee;
           }
 
+          .due-amount {
+            color: #dc2626;
+            font-weight: bold;
+          }
+
           .summary {
             margin-top: 20px;
             text-align: right;
@@ -405,6 +410,7 @@ export default function DuesPage() {
               padding: 10px;
             }
 
+            .due-amount,
             .total-paid,
             .total-remaining {
               -webkit-print-color-adjust: exact;
@@ -428,7 +434,7 @@ export default function DuesPage() {
             <tr>
               <th>ক্রমিক</th>
               <th>বকেয়া মাস</th>
-              <th>মোট টাকা</th>
+              <th>Due Amount</th>
               <th>জমা</th>
               <th>অবশিষ্ট বকেয়া</th>
             </tr>
@@ -584,8 +590,8 @@ export default function DuesPage() {
                 <th style={cellStyle}>ক্রমিক</th>
                 <th style={cellStyle}>শিক্ষার্থীর নাম</th>
                 <th style={cellStyle}>বকেয়া মাস</th>
-                <th style={cellStyle}>মোট টাকা</th>
-                <th style={cellStyle}>পরিশোধ</th>
+                <th style={cellStyle}>Due Amount</th>
+                <th style={cellStyle}>জমা</th>
                 <th style={cellStyle}>অবশিষ্ট বকেয়া</th>
                 <th style={cellStyle}>Edit</th>
               </tr>
@@ -674,14 +680,37 @@ export default function DuesPage() {
                               }}
                             />
                           ) : (
-                            money(d.total)
+                            <strong
+                              style={{
+                                color: '#dc2626',
+                                fontWeight: 700,
+                              }}
+                            >
+                              {money(d.total)}
+                            </strong>
                           )}
                         </td>
 
-                        <td style={cellStyle}>{money(d.paid)}</td>
+                        <td style={cellStyle}>
+                          <strong
+                            style={{
+                              color: '#15803d',
+                              fontWeight: 700,
+                            }}
+                          >
+                            {money(d.paid)}
+                          </strong>
+                        </td>
 
                         <td style={cellStyle}>
-                          <strong>{money(d.remaining)}</strong>
+                          <strong
+                            style={{
+                              color: '#dc2626',
+                              fontWeight: 700,
+                            }}
+                          >
+                            {money(d.remaining)}
+                          </strong>
                         </td>
 
                         <td style={cellStyle}>
