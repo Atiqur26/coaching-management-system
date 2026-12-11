@@ -29,12 +29,12 @@ function getStudent(due: DueRow): StudentInfo {
   if (Array.isArray(due.students)) {
     return due.students[0] || { name: 'নাম পাওয়া যায়নি' };
   }
-
   return due.students || { name: 'নাম পাওয়া যায়নি' };
 }
 
 function formatMonth(month: string) {
   if (!month) return '';
+
   const [year, m] = month.slice(0, 7).split('-');
   const date = new Date(Number(year), Number(m) - 1, 1);
 
@@ -57,7 +57,7 @@ export default function DuesPage() {
   const [monthFilter, setMonthFilter] = useState('');
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
 
-  // একই Edit বাটনে মাস ও টাকা পরিবর্তনের State
+  // Edit: মাস এবং টাকা
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editMonth, setEditMonth] = useState('');
   const [editAmount, setEditAmount] = useState('');
@@ -175,6 +175,7 @@ export default function DuesPage() {
 
   function toggleSelectAll() {
     const visibleIds = filteredDues.map((d) => d.id);
+
     const allSelected =
       visibleIds.length > 0 &&
       visibleIds.every((id) => selectedIds.includes(id));
@@ -214,7 +215,7 @@ export default function DuesPage() {
     await loadData();
   }
 
-  // Edit বাটনে ক্লিক করলে মাস ও টাকা একসঙ্গে Edit হবে
+  // Edit বাটনে মাস ও টাকা একসঙ্গে পরিবর্তন
   function startEdit(due: DueRow) {
     setEditingId(due.id);
     setEditMonth(due.due_month.slice(0, 7));
@@ -249,7 +250,6 @@ export default function DuesPage() {
       return;
     }
 
-    // একই শিক্ষার্থীর একই মাসে একাধিক বকেয়া যেন না হয়
     const duplicate = dues.some(
       (d) =>
         d.id !== editingId &&
@@ -262,12 +262,9 @@ export default function DuesPage() {
       return;
     }
 
-    const oldMonth = currentDue.due_month.slice(0, 7);
-    const oldAmount = Number(currentDue.amount);
-
     if (
       !confirm(
-        `বকেয়া তথ্য পরিবর্তন করবেন?\n\nমাস: ${oldMonth} → ${editMonth}\nটাকা: ${oldAmount} → ${amount}`
+        `বকেয়া তথ্য পরিবর্তন করবেন?\n\nমাস: ${currentDue.due_month.slice(0, 7)} → ${editMonth}\nটাকা: ${currentDue.amount} → ${amount}`
       )
     ) {
       return;
@@ -290,12 +287,15 @@ export default function DuesPage() {
       return;
     }
 
-    alert('বকেয়া মাস ও টাকার পরিমাণ সফলভাবে আপডেট হয়েছে।');
+    alert('বকেয়া মাস ও টাকার পরিমাণ আপডেট হয়েছে।');
     cancelEdit();
     await loadData();
   }
 
-  function downloadStudentPDF(studentId: string, studentDues: typeof filteredDues) {
+  function downloadStudentPDF(
+    studentId: string,
+    studentDues: typeof filteredDues
+  ) {
     const student = getStudent(studentDues[0] as DueRow);
 
     const rows = studentDues
@@ -338,7 +338,10 @@ export default function DuesPage() {
             padding: 30px;
             color: #222;
           }
-          h2, h3, p { text-align: center; margin: 6px 0; }
+          h2, h3, p {
+            text-align: center;
+            margin: 6px 0;
+          }
           table {
             width: 100%;
             border-collapse: collapse;
@@ -349,7 +352,9 @@ export default function DuesPage() {
             padding: 9px;
             text-align: center;
           }
-          th { background: #eeeeee; }
+          th {
+            background: #eeeeee;
+          }
           .summary {
             margin-top: 20px;
             text-align: right;
@@ -371,18 +376,19 @@ export default function DuesPage() {
       </head>
       <body>
         <h2>Mathematics Coaching</h2>
-        <h3>শিক্ষার্থীর বকেয়া হিসাব</h3>
+        <h3>শিক্ষার্থীর বকেয়া বিবরণী</h3>
         <p>শিক্ষার্থীর নাম: ${student.name}</p>
         <p>Student ID: ${student.student_code || studentId}</p>
-        <p>Program: ${student.program || ''}</p>
+        <p>Course: ${student.program || ''}</p>
+        <p>তারিখ: ${new Date().toLocaleDateString('bn-BD')}</p>
 
         <table>
           <thead>
             <tr>
               <th>ক্রমিক</th>
-              <th>মাস</th>
+              <th>বকেয়া মাস</th>
               <th>মোট টাকা</th>
-              <th>পরিশোধ</th>
+              <th>জমা</th>
               <th>অবশিষ্ট বকেয়া</th>
             </tr>
           </thead>
@@ -391,7 +397,7 @@ export default function DuesPage() {
 
         <div class="summary">
           মোট বকেয়া: ${money(totalAmount)}<br/>
-          মোট পরিশোধ: ${money(totalPaid)}<br/>
+          মোট জমা: ${money(totalPaid)}<br/>
           <strong>অবশিষ্ট বকেয়া: ${money(totalRemaining)}</strong>
         </div>
 
@@ -431,8 +437,30 @@ export default function DuesPage() {
   };
 
   return (
-    <div style={{ padding: '20px', width: '100%', boxSizing: 'border-box' }}>
-      <h2 style={{ marginBottom: 18 }}>বকেয়া তালিকা</h2>
+    <div style={{ padding: 20 }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: 10,
+          marginBottom: 20,
+        }}
+      >
+        <h2 style={{ margin: 0 }}>বকেয়া তালিকা</h2>
+
+        <button
+          onClick={loadData}
+          style={{
+            ...buttonStyle,
+            background: '#2563eb',
+            color: '#fff',
+          }}
+        >
+          ↻ Refresh
+        </button>
+      </div>
 
       <div
         style={{
@@ -481,18 +509,19 @@ export default function DuesPage() {
             color: '#fff',
           }}
         >
-          নির্বাচিত বকেয়া মুছুন ({selectedIds.length})
+          Delete Selected ({selectedIds.length})
         </button>
       </div>
 
       <div
         style={{
-          background: '#f0fdf4',
-          border: '1px solid #bbf7d0',
+          background: '#fff7ed',
+          border: '1px solid #fed7aa',
+          color: '#c2410c',
           borderRadius: 8,
-          padding: 14,
-          marginBottom: 18,
-          fontWeight: 600,
+          padding: 15,
+          marginBottom: 20,
+          fontWeight: 700,
         }}
       >
         মোট অবশিষ্ট বকেয়া: {money(totalDue)}
@@ -501,188 +530,230 @@ export default function DuesPage() {
       {loading ? (
         <p>তথ্য লোড হচ্ছে...</p>
       ) : filteredDues.length === 0 ? (
-        <p>কোনো বকেয়া পাওয়া যায়নি।</p>
+        <div
+          style={{
+            padding: 25,
+            textAlign: 'center',
+            background: '#fff',
+            borderRadius: 8,
+            color: '#777',
+          }}
+        >
+          কোনো বকেয়া পাওয়া যায়নি।
+        </div>
       ) : (
-        <div style={{ overflowX: 'auto' }}>
-          <table
-            style={{
-              width: '100%',
-              borderCollapse: 'collapse',
-              minWidth: 850,
-              background: '#fff',
-            }}
-          >
-            <thead>
-              <tr style={{ background: '#f3f4f6' }}>
-                <th style={cellStyle}>
-                  <input
-                    type="checkbox"
-                    checked={
-                      filteredDues.length > 0 &&
-                      filteredDues.every((d) => selectedIds.includes(d.id))
+        <div>
+          {groupedDues.map(([studentId, studentDues]) => {
+            const student = getStudent(studentDues[0] as DueRow);
+
+            return (
+              <div
+                key={studentId}
+                style={{
+                  background: '#fff',
+                  border: '1px solid #e5e7eb',
+                  borderRadius: 8,
+                  marginBottom: 20,
+                  overflow: 'hidden',
+                }}
+              >
+                <div
+                  style={{
+                    padding: '13px 15px',
+                    background: '#fff7ed',
+                    borderBottom: '1px solid #fed7aa',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: 10,
+                  }}
+                >
+                  <div>
+                    <strong style={{ color: '#c2410c' }}>
+                      {student.name}
+                    </strong>
+                    <span style={{ marginLeft: 10, color: '#666' }}>
+                      ID: {student.student_code || studentId}
+                    </span>
+                  </div>
+
+                  <button
+                    onClick={() =>
+                      downloadStudentPDF(studentId, studentDues)
                     }
-                    onChange={toggleSelectAll}
-                  />
-                </th>
-                <th style={cellStyle}>ক্রমিক</th>
-                <th style={cellStyle}>শিক্ষার্থীর নাম</th>
-                <th style={cellStyle}>বকেয়া মাস</th>
-                <th style={cellStyle}>মোট টাকা</th>
-                <th style={cellStyle}>পরিশোধ</th>
-                <th style={cellStyle}>অবশিষ্ট বকেয়া</th>
-                <th style={cellStyle}>Edit</th>
-              </tr>
-            </thead>
+                    style={{
+                      ...buttonStyle,
+                      background: '#15803d',
+                      color: '#fff',
+                    }}
+                  >
+                    ↓ Download PDF
+                  </button>
+                </div>
 
-            <tbody>
-              {groupedDues.map(([studentId, studentDues]) => {
-                const student = getStudent(studentDues[0] as DueRow);
-
-                return (
-                  <tbody key={studentId}>
-                    <tr style={{ background: '#ecfdf5' }}>
-                      <td
-                        colSpan={8}
-                        style={{
-                          ...cellStyle,
-                          textAlign: 'left',
-                          fontWeight: 700,
-                        }}
-                      >
-                        {student.name} — ID: {student.student_code || studentId}
-                        <button
-                          onClick={() =>
-                            downloadStudentPDF(studentId, studentDues)
-                          }
-                          style={{
-                            ...buttonStyle,
-                            background: '#2563eb',
-                            color: '#fff',
-                            marginLeft: 12,
-                          }}
-                        >
-                          PDF Download
-                        </button>
-                      </td>
-                    </tr>
-
-                    {studentDues.map((d, index) => {
-                      const isEditing = editingId === d.id;
-
-                      return (
-                        <tr key={d.id}>
-                          <td style={cellStyle}>
-                            <input
-                              type="checkbox"
-                              checked={selectedIds.includes(d.id)}
-                              onChange={() => toggleSelect(d.id)}
-                            />
-                          </td>
-
-                          <td style={cellStyle}>{index + 1}</td>
-
-                          <td style={cellStyle}>{student.name}</td>
-
-                          <td style={cellStyle}>
-                            {isEditing ? (
-                              <input
-                                type="month"
-                                value={editMonth}
-                                onChange={(e) => setEditMonth(e.target.value)}
-                                style={{
-                                  padding: 6,
-                                  width: 140,
-                                  border: '1px solid #ccc',
-                                  borderRadius: 5,
-                                }}
-                              />
-                            ) : (
-                              formatMonth(d.due_month)
+                <div style={{ overflowX: 'auto' }}>
+                  <table
+                    style={{
+                      width: '100%',
+                      borderCollapse: 'collapse',
+                      minWidth: 850,
+                    }}
+                  >
+                    <thead>
+                      <tr style={{ background: '#f3f4f6' }}>
+                        <th style={cellStyle}>
+                          <input
+                            type="checkbox"
+                            checked={studentDues.every((d) =>
+                              selectedIds.includes(d.id)
                             )}
-                          </td>
+                            onChange={() => {
+                              const ids = studentDues.map((d) => d.id);
+                              const allSelected = ids.every((id) =>
+                                selectedIds.includes(id)
+                              );
 
-                          <td style={cellStyle}>
-                            {isEditing ? (
+                              if (allSelected) {
+                                setSelectedIds((prev) =>
+                                  prev.filter((id) => !ids.includes(id))
+                                );
+                              } else {
+                                setSelectedIds((prev) =>
+                                  Array.from(new Set([...prev, ...ids]))
+                                );
+                              }
+                            }}
+                          />
+                        </th>
+                        <th style={cellStyle}>ক্রমিক</th>
+                        <th style={cellStyle}>বকেয়া মাস</th>
+                        <th style={cellStyle}>মোট টাকা</th>
+                        <th style={cellStyle}>জমা</th>
+                        <th style={cellStyle}>অবশিষ্ট বকেয়া</th>
+                        <th style={cellStyle}>অ্যাকশন</th>
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      {studentDues.map((d, index) => {
+                        const isEditing = editingId === d.id;
+
+                        return (
+                          <tr key={d.id}>
+                            <td style={cellStyle}>
                               <input
-                                type="number"
-                                min="0.01"
-                                step="0.01"
-                                value={editAmount}
-                                onChange={(e) => setEditAmount(e.target.value)}
-                                style={{
-                                  padding: 6,
-                                  width: 110,
-                                  border: '1px solid #ccc',
-                                  borderRadius: 5,
-                                }}
+                                type="checkbox"
+                                checked={selectedIds.includes(d.id)}
+                                onChange={() => toggleSelect(d.id)}
                               />
-                            ) : (
-                              money(d.total)
-                            )}
-                          </td>
+                            </td>
 
-                          <td style={cellStyle}>{money(d.paid)}</td>
+                            <td style={cellStyle}>{index + 1}</td>
 
-                          <td style={cellStyle}>
-                            <strong>{money(d.remaining)}</strong>
-                          </td>
-
-                          {/* অবশিষ্ট বকেয়ার ঠিক পরেই একটি Edit বাটন */}
-                          <td style={cellStyle}>
-                            {isEditing ? (
-                              <div
-                                style={{
-                                  display: 'flex',
-                                  gap: 6,
-                                  justifyContent: 'center',
-                                }}
-                              >
-                                <button
-                                  onClick={saveEdit}
-                                  disabled={savingEdit}
+                            <td style={cellStyle}>
+                              {isEditing ? (
+                                <input
+                                  type="month"
+                                  value={editMonth}
+                                  onChange={(e) =>
+                                    setEditMonth(e.target.value)
+                                  }
                                   style={{
-                                    ...buttonStyle,
-                                    background: '#16a34a',
-                                    color: '#fff',
-                                    opacity: savingEdit ? 0.6 : 1,
+                                    padding: 6,
+                                    border: '1px solid #ccc',
+                                    borderRadius: 5,
+                                  }}
+                                />
+                              ) : (
+                                formatMonth(d.due_month)
+                              )}
+                            </td>
+
+                            <td style={cellStyle}>
+                              {isEditing ? (
+                                <input
+                                  type="number"
+                                  min="0.01"
+                                  step="0.01"
+                                  value={editAmount}
+                                  onChange={(e) =>
+                                    setEditAmount(e.target.value)
+                                  }
+                                  style={{
+                                    padding: 6,
+                                    width: 100,
+                                    border: '1px solid #ccc',
+                                    borderRadius: 5,
+                                  }}
+                                />
+                              ) : (
+                                money(d.total)
+                              )}
+                            </td>
+
+                            <td style={cellStyle}>{money(d.paid)}</td>
+
+                            <td style={cellStyle}>
+                              <strong>{money(d.remaining)}</strong>
+                            </td>
+
+                            {/* অবশিষ্ট বকেয়ার পরেই Edit */}
+                            <td style={cellStyle}>
+                              {isEditing ? (
+                                <div
+                                  style={{
+                                    display: 'flex',
+                                    gap: 5,
+                                    justifyContent: 'center',
                                   }}
                                 >
-                                  {savingEdit ? 'Saving...' : 'Save'}
-                                </button>
+                                  <button
+                                    onClick={saveEdit}
+                                    disabled={savingEdit}
+                                    style={{
+                                      ...buttonStyle,
+                                      background: '#15803d',
+                                      color: '#fff',
+                                    }}
+                                  >
+                                    {savingEdit ? 'Saving...' : 'Save'}
+                                  </button>
 
+                                  <button
+                                    onClick={cancelEdit}
+                                    disabled={savingEdit}
+                                    style={{
+                                      ...buttonStyle,
+                                      background: '#6b7280',
+                                      color: '#fff',
+                                    }}
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              ) : (
                                 <button
-                                  onClick={cancelEdit}
-                                  disabled={savingEdit}
+                                  onClick={() => startEdit(d)}
                                   style={{
                                     ...buttonStyle,
-                                    background: '#6b7280',
+                                    background: '#2563eb',
                                     color: '#fff',
                                   }}
                                 >
-                                  Cancel
+                                  Edit
                                 </button>
-                              </div>
-                            ) : (
-                              <button
-                                onClick={() => startEdit(d)}
-                                style={{
-                                  ...buttonStyle,
-                                  background: '#f59e0b',
-                                  color: '#fff',
-                                }}
-                              >
-                                Edit
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                );
-              })}
-            </tbody>
-          </table>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>
