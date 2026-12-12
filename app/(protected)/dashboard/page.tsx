@@ -34,9 +34,37 @@ export default function Dashboard() {
   const money = (value: number) =>
     value.toLocaleString('en-BD');
 
-  const getMonthKey = (date: Date) => {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
+  // বাংলাদেশ সময় অনুযায়ী বর্তমান মাস
+  const getCurrentMonthKey = () => {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Dhaka',
+      year: 'numeric',
+      month: '2-digit'
+    }).formatToParts(new Date());
+
+    const year = parts.find(p => p.type === 'year')?.value;
+    const month = parts.find(p => p.type === 'month')?.value;
+
+    return `${year}-${month}`;
+  };
+
+  // জমার তারিখ থেকে Collection মাস বের করা
+  const getPaidMonthKey = (value: string | null) => {
+    if (!value) return null;
+
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) return null;
+
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Dhaka',
+      year: 'numeric',
+      month: '2-digit'
+    }).formatToParts(date);
+
+    const year = parts.find(p => p.type === 'year')?.value;
+    const month = parts.find(p => p.type === 'month')?.value;
+
     return `${year}-${month}`;
   };
 
@@ -114,30 +142,45 @@ export default function Dashboard() {
         const paymentRows = payments || [];
         const dueRows = dues || [];
 
-        // মোট আদায়
+        // সর্বমোট আদায়
         const income = paymentRows.reduce(
           (sum, p) => sum + Number(p.amount || 0),
           0
         );
 
-        const currentMonth = getMonthKey(new Date());
+        const currentMonth = getCurrentMonthKey();
 
-        // মাস অনুযায়ী Payment
-        const paidByMonth = new Map<string, number>();
+        // বাস্তবে যে মাসে টাকা জমা হয়েছে সেই মাসের Collection
+        const collectionByMonth = new Map<string, number>();
+
+        // যে মাসের বকেয়া পরিশোধ হয়েছে সেই মাসের Payment
+        const paidByFeeMonth = new Map<string, number>();
 
         paymentRows.forEach(p => {
-          if (!p.fee_month) return;
+          const amount = Number(p.amount || 0);
 
-          const key = String(p.fee_month).slice(0, 7);
+          // Collection হিসাব: paid_at অনুযায়ী
+          const collectionMonth = getPaidMonthKey(p.paid_at);
 
-          paidByMonth.set(
-            key,
-            (paidByMonth.get(key) || 0) +
-              Number(p.amount || 0)
-          );
+          if (collectionMonth) {
+            collectionByMonth.set(
+              collectionMonth,
+              (collectionByMonth.get(collectionMonth) || 0) + amount
+            );
+          }
+
+          // বকেয়া সমন্বয়: fee_month অনুযায়ী
+          if (p.fee_month) {
+            const feeMonth = String(p.fee_month).slice(0, 7);
+
+            paidByFeeMonth.set(
+              feeMonth,
+              (paidByFeeMonth.get(feeMonth) || 0) + amount
+            );
+          }
         });
 
-        // Add Due থেকে মাস অনুযায়ী বকেয়া
+        // Add Due থেকে মাস অনুযায়ী মোট বকেয়া
         const dueByMonth = new Map<string, number>();
 
         dueRows.forEach(d => {
@@ -152,36 +195,44 @@ export default function Dashboard() {
           );
         });
 
-        // চলতি ফি মাসের Payment
-        const month = paidByMonth.get(currentMonth) || 0;
+        // চলতি ক্যালেন্ডার মাসের Collection
+        const month = collectionByMonth.get(currentMonth) || 0;
 
-        // চলতি ফি মাসের Due
+        // চলতি ফি মাসের অবশিষ্ট বকেয়া
         const currentDue = Math.max(
           0,
-          (dueByMonth.get(currentMonth) || 0) - month
+          (dueByMonth.get(currentMonth) || 0) -
+            (paidByFeeMonth.get(currentMonth) || 0)
         );
 
-        // প্রতিটি মাসের Due ও Payment সমন্বয়
+        // Due মাস এবং Collection মাস একত্র করা
         const allMonths = Array.from(
           new Set([
             ...dueByMonth.keys(),
-            ...paidByMonth.keys()
+            ...collectionByMonth.keys()
           ])
         ).sort();
 
         const monthList: MonthData[] = allMonths
           .map(key => {
             const dueAmount = dueByMonth.get(key) || 0;
-            const paidAmount = paidByMonth.get(key) || 0;
+
+            // ওই মাসে বাস্তবে যত টাকা জমা হয়েছে
+            const collectionAmount = collectionByMonth.get(key) || 0;
+
+            // ওই মাসের বকেয়া থেকে ওই মাসের জন্য জমা হওয়া টাকা বাদ
+            const feeMonthPaid = paidByFeeMonth.get(key) || 0;
 
             return {
               month: key,
               due: dueAmount,
-              paid: paidAmount,
-              remaining: Math.max(0, dueAmount - paidAmount)
+              paid: collectionAmount,
+              remaining: Math.max(0, dueAmount - feeMonthPaid)
             };
           })
-          .filter(item => item.due > 0 || item.paid > 0)
+          .filter(item =>
+            item.due > 0 || item.paid > 0
+          )
           .reverse();
 
         setStats({
@@ -196,6 +247,7 @@ export default function Dashboard() {
 
       } catch (error: any) {
         console.error('Dashboard error:', error);
+        alert('Dashboard লোড করতে সমস্যা হয়েছে: ' + error.message);
       } finally {
         setLoading(false);
       }
@@ -213,7 +265,7 @@ export default function Dashboard() {
 
   const chartData = [
     { label: 'মোট আদায়', value: stats.income },
-    { label: 'চলতি ফি মাসের Payment', value: stats.month },
+    { label: 'চলতি মাসের Collection', value: stats.month },
     { label: 'চলতি ফি মাসের Due', value: stats.due }
   ];
 
@@ -253,7 +305,7 @@ export default function Dashboard() {
             </div>
 
             <div className="card">
-              <div className="stat-label">চলতি ফি মাসের আয়</div>
+              <div className="stat-label">চলতি মাসের Collection</div>
               <div className="stat-value">
                 ৳ {money(stats.month)}
               </div>
@@ -270,7 +322,7 @@ export default function Dashboard() {
           {/* Chart */}
           <div className="panel section">
             <h2 style={{ fontSize: 19, marginBottom: 20 }}>
-              আয়, Payment ও Due চার্ট
+              আয়, Collection ও Due চার্ট
             </h2>
 
             <div
@@ -329,10 +381,10 @@ export default function Dashboard() {
             </div>
           </div>
 
-          {/* Month Wise Payment and Due */}
+          {/* Month Wise Collection and Due */}
           <div className="panel section">
             <h2 style={{ fontSize: 19, marginTop: 0 }}>
-              মাসভিত্তিক Payment ও Due তালিকা
+              মাসভিত্তিক Collection ও Due তালিকা
             </h2>
 
             <div className="tablewrap">
@@ -341,7 +393,7 @@ export default function Dashboard() {
                   <tr>
                     <th>মাস</th>
                     <th>মোট Due</th>
-                    <th>জমা</th>
+                    <th>মোট Collection</th>
                     <th>অবশিষ্ট বকেয়া</th>
                   </tr>
                 </thead>
@@ -355,7 +407,10 @@ export default function Dashboard() {
 
                       <td>৳ {money(item.due)}</td>
 
-                      <td style={{ color: '#16a34a' }}>
+                      <td style={{
+                        color: '#16a34a',
+                        fontWeight: 'bold'
+                      }}>
                         ৳ {money(item.paid)}
                       </td>
 
