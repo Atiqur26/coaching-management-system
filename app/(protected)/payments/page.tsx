@@ -11,6 +11,7 @@ export default function Payments() {
 
   const [student, setStudent] = useState('');
   const [dueMonth, setDueMonth] = useState('');
+
   const [paymentDate, setPaymentDate] = useState(() =>
     new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Asia/Dhaka',
@@ -27,11 +28,14 @@ export default function Payments() {
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState(false);
+
   const [receipt, setReceipt] = useState<any>(null);
   const [selectedPaymentIds, setSelectedPaymentIds] = useState<any[]>([]);
-  const [printPending, setPrintPending] = useState(false);
 
-  // Collection month selector
+  const [printTarget, setPrintTarget] = useState<
+    'receipt' | 'collection' | null
+  >(null);
+
   const [collectionMonth, setCollectionMonth] = useState(() =>
     getDhakaMonthKey(new Date())
   );
@@ -58,16 +62,19 @@ export default function Payments() {
 
   async function load() {
     const [studentRes, paymentRes, dueRes] = await Promise.all([
-      supabase.from('students')
+      supabase
+        .from('students')
         .select('id,name,student_code,program,monthly_fee')
         .eq('active', true)
         .order('name'),
 
-      supabase.from('payments')
+      supabase
+        .from('payments')
         .select('*,students(name,student_code)')
         .order('paid_at', { ascending: false }),
 
-      supabase.from('student_dues')
+      supabase
+        .from('student_dues')
         .select('*')
         .order('due_month', { ascending: true })
     ]);
@@ -92,19 +99,38 @@ export default function Payments() {
     setDues(dueRes.data || []);
 
     const validIds = (paymentRes.data || []).map((p: any) => p.id);
-    setSelectedPaymentIds(prev => prev.filter(id => validIds.includes(id)));
+
+    setSelectedPaymentIds(prev =>
+      prev.filter(id => validIds.includes(id))
+    );
   }
 
   useEffect(() => {
     load();
   }, []);
 
+  // Receipt অথবা Collection Report Print
   useEffect(() => {
-    if (receipt && printPending) {
-      setPrintPending(false);
+    if (!printTarget) return;
+
+    document.body.dataset.printTarget = printTarget;
+
+    const timer = window.setTimeout(() => {
       window.print();
-    }
-  }, [receipt, printPending]);
+    }, 300);
+
+    const handleAfterPrint = () => {
+      delete document.body.dataset.printTarget;
+      setPrintTarget(null);
+    };
+
+    window.addEventListener('afterprint', handleAfterPrint);
+
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('afterprint', handleAfterPrint);
+    };
+  }, [printTarget]);
 
   function formatMoney(value: number) {
     return Number(value || 0).toLocaleString('en-BD', {
@@ -131,6 +157,7 @@ export default function Payments() {
     if (!value) return '—';
 
     const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
+
     const date = dateOnly
       ? new Date(value + 'T12:00:00')
       : new Date(value);
@@ -154,7 +181,7 @@ export default function Payments() {
     });
   }
 
-  // প্রকৃত টাকা জমার তারিখ (paid_at) অনুযায়ী Collection হিসাব
+  // প্রকৃত টাকা জমার তারিখ paid_at অনুযায়ী Collection
   const collectionByMonth = useMemo(() => {
     const grouped: Record<string, {
       month: string;
@@ -163,10 +190,10 @@ export default function Payments() {
     }> = {};
 
     rows.forEach((p: any) => {
-      // paid_at না থাকলে মাসভিত্তিক Collection-এ গণনা হবে না
       if (!p.paid_at) return;
 
       const month = getDhakaMonthKey(p.paid_at);
+
       if (!month) return;
 
       if (!grouped[month]) {
@@ -195,8 +222,22 @@ export default function Payments() {
   const selectedMonthPaymentCount =
     collectionByMonth.find(item => item.month === collectionMonth)?.count || 0;
 
+  // নির্বাচিত মাসে বাস্তবে জমা হওয়া Payment
+  const selectedMonthPayments = useMemo(() => {
+    return rows
+      .filter((p: any) =>
+        p.paid_at &&
+        getDhakaMonthKey(p.paid_at) === collectionMonth
+      )
+      .sort((a: any, b: any) =>
+        new Date(a.paid_at).getTime() -
+        new Date(b.paid_at).getTime()
+      );
+  }, [rows, collectionMonth]);
+
   const selectedStudent = students.find(s => s.id === student);
 
+  // fee_month অনুযায়ী বকেয়া হিসাব
   const studentDues = useMemo(() => {
     if (!student) return [];
 
@@ -205,7 +246,6 @@ export default function Payments() {
       .map(d => {
         const month = String(d.due_month).slice(0, 7);
 
-        // fee_month অনুযায়ী কোন মাসের বকেয়া জমা হয়েছে তা হিসাব
         const paid = rows
           .filter(p =>
             p.student_id === student &&
@@ -244,11 +284,18 @@ export default function Payments() {
     });
   }, [student, studentDues]);
 
-  const totalOriginal = studentDues.reduce((sum, d) => sum + d.total, 0);
-  const totalPaid = studentDues.reduce((sum, d) => sum + d.paid, 0);
-  const totalDue = studentDues.reduce((sum, d) => sum + d.remaining, 0);
+  const totalOriginal = studentDues.reduce(
+    (sum, d) => sum + d.total, 0
+  );
 
-  // নির্বাচিত মাস থেকে পরবর্তী মাস পর্যন্ত বকেয়া
+  const totalPaid = studentDues.reduce(
+    (sum, d) => sum + d.paid, 0
+  );
+
+  const totalDue = studentDues.reduce(
+    (sum, d) => sum + d.remaining, 0
+  );
+
   const payableDues = studentDues.filter(
     d => dueMonth && d.month >= dueMonth && d.remaining > 0
   );
@@ -301,7 +348,9 @@ export default function Payments() {
 
       setSelectedPaymentIds([]);
       setReceipt(null);
+
       await load();
+
       setMsg('নির্বাচিত Payment Delete হয়েছে।');
 
     } catch (err: any) {
@@ -351,10 +400,10 @@ export default function Payments() {
     try {
       const previousDue = totalDue;
       let remainingPayment = paymentAmount;
+
       const paidAt = new Date().toISOString();
       const allocations: any[] = [];
 
-      // নির্বাচিত মাস থেকে পরবর্তী মাসে বকেয়া সমন্বয়
       for (const d of payableDues) {
         if (remainingPayment <= 0) break;
 
@@ -434,7 +483,16 @@ export default function Payments() {
   }
 
   function downloadPDF() {
-    window.print();
+    setPrintTarget('receipt');
+  }
+
+  function downloadCollectionPDF() {
+    if (!collectionMonth) {
+      setMsg('প্রথমে Collection Month নির্বাচন করুন।');
+      return;
+    }
+
+    setPrintTarget('collection');
   }
 
   function downloadSinglePaymentPDF(p: any) {
@@ -459,7 +517,7 @@ export default function Payments() {
       ]
     });
 
-    setPrintPending(true);
+    setPrintTarget('receipt');
   }
 
   return (
@@ -526,12 +584,18 @@ export default function Payments() {
             visibility: hidden !important;
           }
 
-          #payment-receipt,
-          #payment-receipt * {
+          body[data-print-target="receipt"] #payment-receipt,
+          body[data-print-target="receipt"] #payment-receipt * {
             visibility: visible !important;
           }
 
-          #payment-receipt {
+          body[data-print-target="collection"] #collection-report,
+          body[data-print-target="collection"] #collection-report * {
+            visibility: visible !important;
+          }
+
+          #payment-receipt,
+          #collection-report {
             position: absolute !important;
             left: 0 !important;
             top: 0 !important;
@@ -544,21 +608,28 @@ export default function Payments() {
             background: white !important;
             color: black !important;
             font-size: 11px !important;
-            line-height: 1.2 !important;
+            line-height: 1.3 !important;
           }
 
-          #payment-receipt h2 {
+          #collection-report {
+            display: block !important;
+          }
+
+          #payment-receipt h2,
+          #collection-report h2 {
             font-size: 20px !important;
-            margin: 0 0 4px !important;
+            margin: 0 0 6px !important;
           }
 
-          #payment-receipt h3 {
-            font-size: 13px !important;
-            margin: 6px 0 4px !important;
+          #payment-receipt h3,
+          #collection-report h3 {
+            font-size: 14px !important;
+            margin: 6px 0 !important;
           }
 
-          #payment-receipt p {
-            margin: 3px 0 !important;
+          #payment-receipt p,
+          #collection-report p {
+            margin: 4px 0 !important;
           }
 
           #payment-receipt .receipt-summary {
@@ -570,23 +641,47 @@ export default function Payments() {
             padding: 6px !important;
           }
 
-          #payment-receipt .receipt-table {
-            margin-top: 5px !important;
+          #payment-receipt .receipt-table,
+          #collection-report table {
+            width: 100% !important;
+            border-collapse: collapse !important;
+            margin-top: 8px !important;
             font-size: 10px !important;
           }
 
           #payment-receipt .receipt-table th,
-          #payment-receipt .receipt-table td {
-            padding: 4px !important;
+          #payment-receipt .receipt-table td,
+          #collection-report th,
+          #collection-report td {
+            border: 1px solid #777 !important;
+            padding: 6px !important;
+            text-align: center !important;
+          }
+
+          #payment-receipt .receipt-table th,
+          #collection-report th {
+            background: #eee !important;
           }
 
           #payment-receipt .no-print,
+          #collection-report .no-print,
           .no-print {
             display: none !important;
           }
 
           #payment-receipt .signature-area {
             margin-top: 18px !important;
+            break-inside: avoid !important;
+            page-break-inside: avoid !important;
+          }
+
+          #collection-report .collection-total {
+            color: #15803d !important;
+            font-weight: bold !important;
+            font-size: 16px !important;
+          }
+
+          #collection-report tr {
             break-inside: avoid !important;
             page-break-inside: avoid !important;
           }
@@ -660,6 +755,15 @@ export default function Payments() {
           {formatMonth(collectionMonth)} মাসে মোট {selectedMonthPaymentCount} টি Payment গ্রহণ করা হয়েছে।
         </p>
 
+        <button
+          type="button"
+          className="btn"
+          onClick={downloadCollectionPDF}
+          style={{ marginBottom: 15 }}
+        >
+          নির্বাচিত মাসের Collection PDF Download
+        </button>
+
         <div className="tablewrap">
           <table className="table">
             <thead>
@@ -697,6 +801,7 @@ export default function Payments() {
         </div>
       </div>
 
+      {/* New Payment */}
       <div className="panel section no-print">
         <h2>নতুন পেমেন্ট</h2>
 
@@ -805,6 +910,7 @@ export default function Payments() {
         </button>
       </div>
 
+      {/* Student Due List */}
       {student && (
         <div className="panel section no-print">
           <h2>মাসভিত্তিক বকেয়ার তালিকা</h2>
@@ -961,6 +1067,102 @@ export default function Payments() {
           </div>
         </div>
       )}
+
+      {/* Monthly Collection PDF Report */}
+      <div
+        id="collection-report"
+        style={{ display: 'none' }}
+      >
+        <div style={{ textAlign: 'center', marginBottom: 15 }}>
+          <h2>MATHEMATICS COACHING</h2>
+          <h3>MONTHLY COLLECTION REPORT</h3>
+          <p>
+            Collection Month: <strong>{formatMonth(collectionMonth)}</strong>
+          </p>
+        </div>
+
+        <hr />
+
+        <div style={{ margin: '15px 0' }}>
+          <p>
+            <strong>মোট Payment:</strong>{' '}
+            {selectedMonthPayments.length} টি
+          </p>
+
+          <p className="collection-total">
+            মোট Collection: ৳ {formatMoney(selectedMonthCollection)}
+          </p>
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th>ক্রমিক</th>
+              <th>শিক্ষার্থীর নাম</th>
+              <th>Student ID</th>
+              <th>যে মাসের ফি</th>
+              <th>Payment Date</th>
+              <th>পদ্ধতি</th>
+              <th>জমা (৳)</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            {selectedMonthPayments.map((p: any, index: number) => (
+              <tr key={p.id}>
+                <td>{index + 1}</td>
+                <td>{p.students?.name || 'N/A'}</td>
+                <td>{p.students?.student_code || 'N/A'}</td>
+                <td>
+                  {p.due_month_name || formatMonth(p.fee_month)}
+                </td>
+                <td>
+                  {formatDate(p.payment_date || p.paid_at)}
+                </td>
+                <td>{p.method || 'Cash'}</td>
+                <td>{formatMoney(Number(p.amount || 0))}</td>
+              </tr>
+            ))}
+
+            {selectedMonthPayments.length === 0 && (
+              <tr>
+                <td colSpan={7}>
+                  এই মাসে কোনো Collection পাওয়া যায়নি।
+                </td>
+              </tr>
+            )}
+          </tbody>
+
+          <tfoot>
+            <tr>
+              <th colSpan={6}>সর্বমোট Collection</th>
+              <th>
+                ৳ {formatMoney(selectedMonthCollection)}
+              </th>
+            </tr>
+          </tfoot>
+        </table>
+
+        <div
+          style={{
+            marginTop: 60,
+            display: 'flex',
+            justifyContent: 'flex-end',
+            paddingRight: 25
+          }}
+        >
+          <div style={{ textAlign: 'center', minWidth: 180 }}>
+            <div
+              style={{
+                borderTop: '1px solid #000',
+                paddingTop: 7
+              }}
+            >
+              <strong>কর্তৃপক্ষের স্বাক্ষর</strong>
+            </div>
+          </div>
+        </div>
+      </div>
 
       {/* Payment List */}
       <div className="panel section no-print">
