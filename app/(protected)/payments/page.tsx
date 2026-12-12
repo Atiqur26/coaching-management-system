@@ -31,6 +31,31 @@ export default function Payments() {
   const [selectedPaymentIds, setSelectedPaymentIds] = useState<any[]>([]);
   const [printPending, setPrintPending] = useState(false);
 
+  // Collection month selector
+  const [collectionMonth, setCollectionMonth] = useState(() =>
+    getDhakaMonthKey(new Date())
+  );
+
+  // Asia/Dhaka অনুযায়ী মাস নির্ধারণ
+  function getDhakaMonthKey(value: string | Date) {
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) return '';
+
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Dhaka',
+      year: 'numeric',
+      month: '2-digit'
+    }).formatToParts(date);
+
+    const year = parts.find(p => p.type === 'year')?.value;
+    const month = parts.find(p => p.type === 'month')?.value;
+
+    return year && month ? `${year}-${month}` : '';
+  }
+
+  const currentMonthKey = getDhakaMonthKey(new Date());
+
   async function load() {
     const [studentRes, paymentRes, dueRes] = await Promise.all([
       supabase.from('students')
@@ -129,6 +154,47 @@ export default function Payments() {
     });
   }
 
+  // প্রকৃত টাকা জমার তারিখ (paid_at) অনুযায়ী Collection হিসাব
+  const collectionByMonth = useMemo(() => {
+    const grouped: Record<string, {
+      month: string;
+      total: number;
+      count: number;
+    }> = {};
+
+    rows.forEach((p: any) => {
+      // paid_at না থাকলে মাসভিত্তিক Collection-এ গণনা হবে না
+      if (!p.paid_at) return;
+
+      const month = getDhakaMonthKey(p.paid_at);
+      if (!month) return;
+
+      if (!grouped[month]) {
+        grouped[month] = {
+          month,
+          total: 0,
+          count: 0
+        };
+      }
+
+      grouped[month].total += Number(p.amount || 0);
+      grouped[month].count += 1;
+    });
+
+    return Object.values(grouped).sort((a, b) =>
+      b.month.localeCompare(a.month)
+    );
+  }, [rows]);
+
+  const currentMonthCollection =
+    collectionByMonth.find(item => item.month === currentMonthKey)?.total || 0;
+
+  const selectedMonthCollection =
+    collectionByMonth.find(item => item.month === collectionMonth)?.total || 0;
+
+  const selectedMonthPaymentCount =
+    collectionByMonth.find(item => item.month === collectionMonth)?.count || 0;
+
   const selectedStudent = students.find(s => s.id === student);
 
   const studentDues = useMemo(() => {
@@ -139,6 +205,7 @@ export default function Payments() {
       .map(d => {
         const month = String(d.due_month).slice(0, 7);
 
+        // fee_month অনুযায়ী কোন মাসের বকেয়া জমা হয়েছে তা হিসাব
         const paid = rows
           .filter(p =>
             p.student_id === student &&
@@ -552,6 +619,81 @@ export default function Payments() {
         <div className="card">
           <div className="stat-label">আগে জমা</div>
           <div className="stat-value">৳ {formatMoney(totalPaid)}</div>
+        </div>
+      </div>
+
+      {/* Monthly Collection */}
+      <div className="panel section no-print">
+        <h2>মাসভিত্তিক Collection</h2>
+
+        <div className="grid">
+          <div className="card">
+            <div className="stat-label">
+              চলতি মাসের Collection ({formatMonth(currentMonthKey)})
+            </div>
+            <div className="stat-value" style={{ color: '#15803d' }}>
+              ৳ {formatMoney(currentMonthCollection)}
+            </div>
+          </div>
+
+          <div className="card">
+            <div className="stat-label">
+              নির্বাচিত মাসের Collection
+            </div>
+            <div className="stat-value" style={{ color: '#15803d' }}>
+              ৳ {formatMoney(selectedMonthCollection)}
+            </div>
+          </div>
+        </div>
+
+        <div className="field" style={{ maxWidth: 280, marginTop: 15 }}>
+          <label>Collection Month নির্বাচন করুন</label>
+          <input
+            type="month"
+            className="input"
+            value={collectionMonth}
+            onChange={e => setCollectionMonth(e.target.value)}
+          />
+        </div>
+
+        <p className="muted" style={{ marginTop: 8 }}>
+          {formatMonth(collectionMonth)} মাসে মোট {selectedMonthPaymentCount} টি Payment গ্রহণ করা হয়েছে।
+        </p>
+
+        <div className="tablewrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Collection Month</th>
+                <th>Payment সংখ্যা</th>
+                <th>মোট Collection</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {collectionByMonth.map(item => (
+                <tr key={item.month}>
+                  <td>
+                    <strong>{formatMonth(item.month)}</strong>
+                  </td>
+                  <td>{item.count}</td>
+                  <td>
+                    <strong style={{ color: '#15803d' }}>
+                      ৳ {formatMoney(item.total)}
+                    </strong>
+                  </td>
+                </tr>
+              ))}
+
+              {collectionByMonth.length === 0 && (
+                <tr>
+                  <td colSpan={3} className="empty">
+                    এখনো কোনো Collection পাওয়া যায়নি।
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
         </div>
       </div>
 
