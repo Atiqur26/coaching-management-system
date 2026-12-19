@@ -21,6 +21,15 @@ export default function BankDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
 
+  // Profile and Password
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordMessage, setPasswordMessage] = useState('');
+  const [passwordLoading, setPasswordLoading] = useState(false);
+  const [adminEmail, setAdminEmail] = useState('');
+
   useEffect(() => {
     let active = true;
 
@@ -61,7 +70,109 @@ export default function BankDashboardPage() {
     };
   }, []);
 
-  // Last 6 months deposit and withdrawal calculation
+  // Load Admin Email
+  useEffect(() => {
+    async function loadProfile() {
+      const { data } = await bankSupabase.auth.getUser();
+      setAdminEmail(data.user?.email || '');
+    }
+
+    loadProfile();
+  }, []);
+
+  // Password Strength
+  const passwordStrength = useMemo(() => {
+    if (!newPassword) return 'none';
+
+    const checks = [
+      newPassword.length >= 8,
+      /[A-Z]/.test(newPassword),
+      /[a-z]/.test(newPassword),
+      /[0-9]/.test(newPassword),
+      /[^A-Za-z0-9]/.test(newPassword),
+    ];
+
+    const score = checks.filter(Boolean).length;
+
+    if (score === 5) return 'strong';
+    if (score >= 3) return 'medium';
+
+    return 'low';
+  }, [newPassword]);
+
+  // Update Password
+  async function updateBankPassword() {
+    setPasswordMessage('');
+
+    if (!currentPassword || !newPassword || !confirmPassword) {
+      setPasswordMessage('সবগুলো ঘর পূরণ করুন।');
+      return;
+    }
+
+    if (passwordStrength !== 'strong') {
+      setPasswordMessage('Strong Password ব্যবহার করুন।');
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      setPasswordMessage('নতুন Password দুটি মিলছে না।');
+      return;
+    }
+
+    if (currentPassword === newPassword) {
+      setPasswordMessage(
+        'নতুন Password আগের Password থেকে আলাদা হতে হবে।'
+      );
+      return;
+    }
+
+    setPasswordLoading(true);
+
+    try {
+      const { data: userData, error: userError } =
+        await bankSupabase.auth.getUser();
+
+      if (userError || !userData.user?.email) {
+        throw new Error('Admin Account যাচাই করা যায়নি।');
+      }
+
+      // Verify Current Password
+      const { error: loginError } =
+        await bankSupabase.auth.signInWithPassword({
+          email: userData.user.email,
+          password: currentPassword,
+        });
+
+      if (loginError) {
+        throw new Error('বর্তমান Password সঠিক নয়।');
+      }
+
+      // Update New Password
+      const { error: updateError } =
+        await bankSupabase.auth.updateUser({
+          password: newPassword,
+        });
+
+      if (updateError) {
+        throw new Error(updateError.message);
+      }
+
+      setPasswordMessage('Password সফলভাবে পরিবর্তন হয়েছে।');
+
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+
+    } catch (error: any) {
+      setPasswordMessage(
+        error.message || 'Password পরিবর্তন করা যায়নি।'
+      );
+    } finally {
+      setPasswordLoading(false);
+    }
+  }
+
+  // Last 6 Months Deposit and Withdrawal
   const monthlyData = useMemo(() => {
     const now = new Date();
 
@@ -88,6 +199,7 @@ export default function BankDashboardPage() {
       if (!t.transaction_date) return;
 
       const date = new Date(t.transaction_date);
+
       if (isNaN(date.getTime())) return;
 
       const key = `${date.getFullYear()}-${String(
@@ -95,6 +207,7 @@ export default function BankDashboardPage() {
       ).padStart(2, '0')}`;
 
       const month = months.find(m => m.key === key);
+
       if (!month) return;
 
       const amount = Number(t.amount || 0);
@@ -276,32 +389,58 @@ export default function BankDashboardPage() {
           Bank Dashboard
         </h1>
 
-        <div
-          style={{
-            background: 'linear-gradient(135deg, #047857, #059669)',
-            color: '#ffffff',
-            padding: '20px 25px',
-            borderRadius: '18px',
-            minWidth: '190px',
-            boxSizing: 'border-box',
-            boxShadow: '0 8px 22px rgba(5, 150, 105, 0.2)',
-          }}
-        >
-          <div style={{
-            fontSize: '13px',
-            fontWeight: 700,
-            color: '#ffffff',
-          }}>
-            TOTAL ACCOUNT
-          </div>
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '12px',
+          flexWrap: 'wrap',
+        }}>
+          <button
+            onClick={() => {
+              setProfileOpen(true);
+              setPasswordMessage('');
+            }}
+            style={{
+              background: '#ffffff',
+              color: '#1e40af',
+              border: '1px solid #cbd5e1',
+              borderRadius: '12px',
+              padding: '13px 20px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              fontSize: '15px',
+            }}
+          >
+            👤 Profile
+          </button>
 
-          <div style={{
-            fontSize: '35px',
-            fontWeight: 800,
-            color: '#ffffff',
-            marginTop: '7px',
-          }}>
-            {loading ? '...' : accounts.length}
+          <div
+            style={{
+              background: 'linear-gradient(135deg, #047857, #059669)',
+              color: '#ffffff',
+              padding: '20px 25px',
+              borderRadius: '18px',
+              minWidth: '190px',
+              boxSizing: 'border-box',
+              boxShadow: '0 8px 22px rgba(5, 150, 105, 0.2)',
+            }}
+          >
+            <div style={{
+              fontSize: '13px',
+              fontWeight: 700,
+              color: '#ffffff',
+            }}>
+              TOTAL ACCOUNT
+            </div>
+
+            <div style={{
+              fontSize: '35px',
+              fontWeight: 800,
+              color: '#ffffff',
+              marginTop: '7px',
+            }}>
+              {loading ? '...' : accounts.length}
+            </div>
           </div>
         </div>
       </div>
@@ -617,6 +756,268 @@ export default function BankDashboardPage() {
         </div>
 
       </div>
+
+      {/* Profile Password Modal */}
+      {profileOpen && (
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setProfileOpen(false);
+            }
+          }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15,23,42,0.65)',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            padding: '15px',
+            zIndex: 9999,
+          }}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: '430px',
+              background: '#ffffff',
+              borderRadius: '18px',
+              padding: '25px',
+              boxShadow: '0 20px 50px rgba(0,0,0,0.2)',
+              boxSizing: 'border-box',
+              maxHeight: '90vh',
+              overflowY: 'auto',
+            }}
+          >
+            <div style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: '20px',
+            }}>
+              <h2 style={{
+                margin: 0,
+                color: '#172554',
+                fontSize: '21px',
+                fontWeight: 800,
+              }}>
+                👤 Profile Settings
+              </h2>
+
+              <button
+                onClick={() => setProfileOpen(false)}
+                style={{
+                  border: 'none',
+                  background: '#fee2e2',
+                  color: '#b91c1c',
+                  borderRadius: '8px',
+                  padding: '7px 12px',
+                  cursor: 'pointer',
+                  fontWeight: 700,
+                }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div style={{
+              background: '#eff6ff',
+              padding: '13px',
+              borderRadius: '10px',
+              marginBottom: '20px',
+              color: '#1e40af',
+              fontSize: '13px',
+              wordBreak: 'break-word',
+            }}>
+              <strong>Admin Email:</strong>
+              <div style={{ marginTop: '5px' }}>
+                {adminEmail || 'লোড হচ্ছে...'}
+              </div>
+            </div>
+
+            <h3 style={{
+              color: '#334155',
+              fontSize: '16px',
+              marginBottom: '15px',
+            }}>
+              Change Password
+            </h3>
+
+            {[
+              {
+                label: 'Current Password',
+                value: currentPassword,
+                setter: setCurrentPassword,
+              },
+              {
+                label: 'New Password',
+                value: newPassword,
+                setter: setNewPassword,
+              },
+              {
+                label: 'Confirm New Password',
+                value: confirmPassword,
+                setter: setConfirmPassword,
+              },
+            ].map((field) => (
+              <div key={field.label} style={{ marginBottom: '15px' }}>
+                <label style={{
+                  display: 'block',
+                  fontSize: '13px',
+                  fontWeight: 700,
+                  color: '#334155',
+                  marginBottom: '7px',
+                }}>
+                  {field.label}
+                </label>
+
+                <input
+                  type="password"
+                  value={field.value}
+                  onChange={(e) => field.setter(e.target.value)}
+                  autoComplete="new-password"
+                  style={{
+                    width: '100%',
+                    boxSizing: 'border-box',
+                    padding: '12px',
+                    border: '1px solid #cbd5e1',
+                    borderRadius: '9px',
+                    fontSize: '14px',
+                    outline: 'none',
+                  }}
+                />
+              </div>
+            ))}
+
+            {/* Password Strength */}
+            {newPassword && (
+              <div style={{ marginBottom: '17px' }}>
+                <div style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  fontSize: '13px',
+                  fontWeight: 700,
+                  marginBottom: '8px',
+                }}>
+                  <span style={{ color: '#475569' }}>
+                    Password Strength
+                  </span>
+
+                  <span style={{
+                    color:
+                      passwordStrength === 'strong'
+                        ? '#15803d'
+                        : passwordStrength === 'medium'
+                        ? '#d97706'
+                        : '#dc2626',
+                  }}>
+                    {passwordStrength === 'strong'
+                      ? 'STRONG'
+                      : passwordStrength === 'medium'
+                      ? 'MEDIUM'
+                      : 'LOW'}
+                  </span>
+                </div>
+
+                <div style={{
+                  display: 'flex',
+                  gap: '5px',
+                }}>
+                  {['low', 'medium', 'strong'].map((level, index) => {
+                    const active =
+                      ['low', 'medium', 'strong'].indexOf(passwordStrength) >= index;
+
+                    return (
+                      <div
+                        key={level}
+                        style={{
+                          height: '7px',
+                          flex: 1,
+                          borderRadius: '10px',
+                          background: active
+                            ? index === 0
+                              ? '#ef4444'
+                              : index === 1
+                              ? '#f59e0b'
+                              : '#16a34a'
+                            : '#e2e8f0',
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+
+                <p style={{
+                  fontSize: '11px',
+                  color: '#64748b',
+                  marginTop: '8px',
+                  lineHeight: 1.6,
+                }}>
+                  Strong Password-এর জন্য কমপক্ষে ৮ অক্ষর,
+                  বড় ও ছোট হাতের অক্ষর, সংখ্যা এবং Special Character
+                  ব্যবহার করুন।
+                </p>
+              </div>
+            )}
+
+            {/* Password Message */}
+            {passwordMessage && (
+              <div style={{
+                padding: '11px',
+                borderRadius: '9px',
+                marginBottom: '15px',
+                background: passwordMessage.includes('সফলভাবে')
+                  ? '#dcfce7'
+                  : '#fee2e2',
+                color: passwordMessage.includes('সফলভাবে')
+                  ? '#166534'
+                  : '#991b1b',
+                fontSize: '13px',
+                fontWeight: 700,
+              }}>
+                {passwordMessage}
+              </div>
+            )}
+
+            {/* Update Button */}
+            <button
+              onClick={updateBankPassword}
+              disabled={
+                passwordLoading ||
+                passwordStrength !== 'strong' ||
+                !currentPassword ||
+                !confirmPassword
+              }
+              style={{
+                width: '100%',
+                padding: '13px',
+                border: 'none',
+                borderRadius: '10px',
+                background:
+                  passwordStrength === 'strong' &&
+                  currentPassword &&
+                  confirmPassword
+                    ? 'linear-gradient(135deg,#047857,#059669)'
+                    : '#94a3b8',
+                color: '#ffffff',
+                fontWeight: 800,
+                fontSize: '15px',
+                cursor:
+                  passwordLoading ||
+                  passwordStrength !== 'strong' ||
+                  !currentPassword ||
+                  !confirmPassword
+                    ? 'not-allowed'
+                    : 'pointer',
+              }}
+            >
+              {passwordLoading
+                ? 'Updating...'
+                : 'Update Password'}
+            </button>
+          </div>
+        </div>
+      )}
 
     </div>
   );
