@@ -627,3 +627,48 @@ button:disabled {
     font-size: 19px;
   }
 }
+
+@media print {
+  body {
+    background: #fff !important;
+  }
+
+  .bank-no-print {
+    display: none !important;
+  }
+
+  .bank-print-area {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 15px !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+
+  .bank-table-wrap {
+    overflow: visible !important;
+  }
+
+  .bank-table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+  }
+
+  .bank-table th,
+  .bank-table td {
+    border: 1px solid #999 !important;
+    padding: 7px !important;
+    color: #111 !important;
+  }
+
+  .bank-card {
+    break-inside: avoid;
+  }
+
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+}
