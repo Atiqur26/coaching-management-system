@@ -38,10 +38,23 @@ export default function DashboardLayout({
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // পেজ পরিবর্তন হলে Mobile Menu বন্ধ
+  // পেজ পরিবর্তন হলে Mobile Menu বন্ধ হবে
   useEffect(() => {
     setMobileMenuOpen(false);
   }, [path]);
+
+  // Mobile Menu খোলা থাকলে body scroll বন্ধ
+  useEffect(() => {
+    if (mobileMenuOpen) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = '';
+    }
+
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [mobileMenuOpen]);
 
   // সময় অনুযায়ী Greeting ও Color
   function updateGreeting() {
@@ -205,7 +218,8 @@ export default function DashboardLayout({
 
   return (
     <div className="shell">
-      {/* Mobile Menu Overlay */}
+
+      {/* Mobile Overlay */}
       {mobileMenuOpen && (
         <button
           type="button"
@@ -217,7 +231,9 @@ export default function DashboardLayout({
 
       {/* Sidebar */}
       <aside
-        className={`sidebar ${mobileMenuOpen ? 'sidebar-open' : ''}`}
+        className={`sidebar ${
+          mobileMenuOpen ? 'sidebar-open' : ''
+        }`}
       >
         <div className="brand">
           <span>🎓 কোচিং ম্যানেজমেন্ট</span>
@@ -262,11 +278,14 @@ export default function DashboardLayout({
         </div>
       </aside>
 
+      {/* Main */}
       <div className="main">
+
         {/* Header */}
         <header className="topbar">
 
           <div className="header-left">
+
             {/* Mobile Hamburger */}
             <button
               type="button"
@@ -280,9 +299,7 @@ export default function DashboardLayout({
 
             <strong
               className="greeting"
-              style={{
-                color: greetingColor,
-              }}
+              style={{ color: greetingColor }}
             >
               {greeting}!
             </strong>
@@ -290,6 +307,7 @@ export default function DashboardLayout({
 
           {/* Admin Profile */}
           <div className="header-right">
+
             <Link
               href="/profile"
               className="admin-profile"
@@ -318,12 +336,15 @@ export default function DashboardLayout({
             >
               {loggingOut ? 'অপেক্ষা করুন...' : 'লগআউট'}
             </button>
+
           </div>
         </header>
 
+        {/* Page Content */}
         <div className="content">
           {children}
         </div>
+
       </div>
     </div>
   );
