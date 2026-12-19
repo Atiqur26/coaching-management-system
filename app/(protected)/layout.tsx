@@ -36,6 +36,13 @@ export default function DashboardLayout({
   const [greeting, setGreeting] = useState('Good Morning');
   const [greetingColor, setGreetingColor] = useState('#eab308');
 
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // পেজ পরিবর্তন হলে Mobile Menu বন্ধ
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [path]);
+
   // সময় অনুযায়ী Greeting ও Color
   function updateGreeting() {
     const hour = Number(
@@ -197,28 +204,32 @@ export default function DashboardLayout({
   }
 
   return (
-    <div
-      className="shell"
-      style={{
-        display: 'flex',
-        alignItems: 'flex-start',
-      }}
-    >
-      {/* Fixed Sidebar */}
+    <div className="shell">
+      {/* Mobile Menu Overlay */}
+      {mobileMenuOpen && (
+        <button
+          type="button"
+          className="mobile-overlay"
+          aria-label="Close menu"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+
+      {/* Sidebar */}
       <aside
-        className="sidebar"
-        style={{
-          position: 'sticky',
-          top: 0,
-          height: '100vh',
-          minHeight: '100vh',
-          overflowY: 'auto',
-          flexShrink: 0,
-          alignSelf: 'flex-start',
-        }}
+        className={`sidebar ${mobileMenuOpen ? 'sidebar-open' : ''}`}
       >
         <div className="brand">
-          🎓 কোচিং ম্যানেজমেন্ট
+          <span>🎓 কোচিং ম্যানেজমেন্ট</span>
+
+          <button
+            type="button"
+            className="sidebar-close"
+            onClick={() => setMobileMenuOpen(false)}
+            aria-label="Close menu"
+          >
+            ✕
+          </button>
         </div>
 
         <nav className="nav">
@@ -231,6 +242,7 @@ export default function DashboardLayout({
                   ? 'active'
                   : ''
               }
+              onClick={() => setMobileMenuOpen(false)}
             >
               <span>{icon}</span>
               {label}
@@ -250,90 +262,57 @@ export default function DashboardLayout({
         </div>
       </aside>
 
-      <div
-        className="main"
-        style={{
-          flex: 1,
-          minWidth: 0,
-        }}
-      >
-        {/* Fixed Header / Admin Profile */}
-        <header
-          className="topbar"
-          style={{
-            position: 'sticky',
-            top: 0,
-            zIndex: 100,
-            background: '#ffffff',
-            minHeight: 65,
-          }}
-        >
-          {/* বাম পাশে Greeting */}
-          <strong
-            style={{
-              color: greetingColor,
-              fontSize: 19,
-              fontWeight: 700,
-              transition: 'color 0.3s',
-            }}
-          >
-            {greeting}!
-          </strong>
+      <div className="main">
+        {/* Header */}
+        <header className="topbar">
 
-          {/* ডান পাশে Admin Picture ও Name */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 12,
-            }}
-          >
+          <div className="header-left">
+            {/* Mobile Hamburger */}
+            <button
+              type="button"
+              className="mobile-menu-toggle"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open menu"
+              aria-expanded={mobileMenuOpen}
+            >
+              ☰
+            </button>
+
+            <strong
+              className="greeting"
+              style={{
+                color: greetingColor,
+              }}
+            >
+              {greeting}!
+            </strong>
+          </div>
+
+          {/* Admin Profile */}
+          <div className="header-right">
             <Link
               href="/profile"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                textDecoration: 'none',
-                color: 'inherit',
-              }}
+              className="admin-profile"
             >
               {adminAvatar ? (
                 <img
                   src={adminAvatar}
                   alt="Admin Profile"
-                  style={{
-                    width: 42,
-                    height: 42,
-                    borderRadius: '50%',
-                    objectFit: 'cover',
-                    border: '2px solid #2563eb',
-                  }}
+                  className="admin-avatar"
                 />
               ) : (
-                <div
-                  style={{
-                    width: 42,
-                    height: 42,
-                    borderRadius: '50%',
-                    background: '#e2e8f0',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: 22,
-                  }}
-                >
+                <div className="admin-avatar-placeholder">
                   👤
                 </div>
               )}
 
-              <strong style={{ fontSize: 14 }}>
+              <strong className="admin-name">
                 {adminName}
               </strong>
             </Link>
 
             <button
-              className="btn secondary"
+              className="btn secondary logout-btn"
               onClick={logout}
               disabled={loggingOut}
             >
