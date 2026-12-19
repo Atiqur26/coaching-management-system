@@ -1,0 +1,169 @@
+
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import { useParams } from 'next/navigation';
+import { bankSupabase } from '@/lib/bank-supabase';
+import { formatBankDate, formatBankMoney, getDhakaDate } from '@/lib/bank-utils';
+
+type Props = { transactionType: 'deposit' | 'withdrawal' };
+
+export default function TransactionList({ transactionType }: Props) {
+  const params = useParams<{ id: string }>();
+  const bankId = String(params.id || '');
+  const isDeposit = transactionType === 'deposit';
+
+  const [bank, setBank] = useState<any>(null);
+  const [rows, setRows] = useState<any[]>([]);
+  const [fromDate, setFromDate] = useState(`${getDhakaDate().slice(0, 7)}-01`);
+  const [toDate, setToDate] = useState(getDhakaDate());
+  const [loading, setLoading] = useState(true);
+  const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    let active = true;
+
+    async function load() {
+      setLoading(true);
+
+      const [bankRes, txRes] = await Promise.all([
+        bankSupabase.from('bank_accounts').select('*')
+          .eq('id', bankId).maybeSingle(),
+        bankSupabase.from('bank_transactions').select('*')
+          .eq('bank_id', bankId)
+          .eq('transaction_type', transactionType)
+          .order('transaction_date', { ascending: true })
+          .order('created_at', { ascending: true }),
+      ]);
+
+      if (!active) return;
+
+      if (bankRes.error || txRes.error || !bankRes.data) {
+        setMessage('তথ্য পাওয়া যায়নি: ' +
+          (bankRes.error?.message || txRes.error?.message || 'Bank পাওয়া যায়নি'));
+      } else {
+        setBank(bankRes.data);
+        setRows(txRes.data || []);
+      }
+
+      setLoading(false);
+    }
+
+    load();
+    return () => { active = false; };
+  }, [bankId, transactionType]);
+
+  const filtered = useMemo(() => rows.filter(row =>
+    (!fromDate || row.transaction_date >= fromDate) &&
+    (!toDate || row.transaction_date <= toDate)
+  ), [rows, fromDate, toDate]);
+
+  const total = filtered.reduce((sum, row) => sum + Number(row.amount || 0), 0);
+
+  return (
+    <div>
+      <div className="bank-no-print">
+        <h1 className="bank-page-title">
+          {isDeposit ? 'জমার তালিকা' : 'উত্তোলনের তালিকা'}
+        </h1>
+        <p className="bank-muted">{bank?.bank_name || 'Bank Account'}</p>
+
+        <div className="bank-panel">
+          <div className="bank-form-grid">
+            <div className="bank-field">
+              <label>শুরুর তারিখ</label>
+              <input type="date" value={fromDate}
+                onChange={e => setFromDate(e.target.value)} />
+            </div>
+            <div className="bank-field">
+              <label>শেষ তারিখ</label>
+              <input type="date" value={toDate}
+                onChange={e => setToDate(e.target.value)} />
+            </div>
+          </div>
+          <div className="bank-actions">
+            <button className="bank-button" onClick={() => window.print()}>
+              {isDeposit ? 'জমার তালিকা PDF' : 'উত্তোলনের তালিকা PDF'}
+            </button>
+            <button className="bank-button secondary" onClick={() => {
+              setFromDate('');
+              setToDate('');
+            }}>সব তারিখ</button>
+          </div>
+        </div>
+      </div>
+
+      {message && <div className="bank-alert error">{message}</div>}
+
+      {loading ? <p>লোড হচ্ছে...</p> : bank && (
+        <div className="bank-panel bank-print-area">
+          <div style={{ textAlign: 'center', marginBottom: 18 }}>
+            <h2 style={{ margin: 0 }}>MATHEMATICS COACHING</h2>
+            <h3 style={{ margin: '5px 0' }}>
+              {isDeposit ? 'BANK DEPOSIT LIST' : 'BANK WITHDRAWAL LIST'}
+            </h3>
+            <strong>{bank.bank_name}</strong>
+            <p style={{ margin: 4 }}>
+              {fromDate ? formatBankDate(fromDate) : 'শুরু থেকে'} —{' '}
+              {toDate ? formatBankDate(toDate) : 'বর্তমান'}
+            </p>
+          </div>
+
+          <div className="bank-grid" style={{ gridTemplateColumns: '1fr' }}>
+            <div className="bank-card">
+              <div className="bank-stat-label">
+                {isDeposit ? 'মোট জমা' : 'মোট উত্তোলন'}
+              </div>
+              <div className="bank-stat-value" style={{
+                color: isDeposit ? '#15803d' : '#dc2626'
+              }}>
+                ৳ {formatBankMoney(total)}
+              </div>
+            </div>
+          </div>
+
+          <div className="bank-table-wrap" style={{ marginTop: 20 }}>
+            <table className="bank-table">
+              <thead>
+                <tr>
+                  <th>ক্রমিক</th>
+                  <th>তারিখ</th>
+                  <th>বিবরণ</th>
+                  <th>{isDeposit ? 'জমার পরিমাণ' : 'উত্তোলনের পরিমাণ'}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((row, index) => (
+                  <tr key={row.id}>
+                    <td>{index + 1}</td>
+                    <td>{formatBankDate(row.transaction_date)}</td>
+                    <td>{row.note || (isDeposit ? 'জমা' : 'উত্তোলন')}</td>
+                    <td style={{
+                      color: isDeposit ? '#15803d' : '#dc2626',
+                      fontWeight: 700
+                    }}>
+                      ৳ {formatBankMoney(row.amount)}
+                    </td>
+                  </tr>
+                ))}
+                {filtered.length === 0 && (
+                  <tr>
+                    <td colSpan={4} className="bank-empty">
+                      এই সময়ে কোনো লেনদেন নেই।
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <p style={{ textAlign: 'right', marginTop: 16 }}>
+            <strong>
+              মোট {isDeposit ? 'জমা' : 'উত্তোলন'}: ৳ {formatBankMoney(total)}
+            </strong>
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
