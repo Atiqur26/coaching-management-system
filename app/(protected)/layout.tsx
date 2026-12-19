@@ -17,6 +17,7 @@ const links: [string, string, string][] = [
   ['/due/add', '＋', 'Add Due'],
   ['/dues', '!', 'বকেয়া তালিকা'],
   ['/sms', '✉', 'SMS পাঠান'],
+  ['/bank/login', '🏦', 'Bank'],
 ];
 
 export default function DashboardLayout({
