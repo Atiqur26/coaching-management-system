@@ -2,7 +2,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { bankSupabase } from '@/lib/bank-supabase';
 import { formatBankMoney, getBankBalance } from '@/lib/bank-utils';
 
@@ -61,6 +61,61 @@ export default function BankDashboardPage() {
     };
   }, []);
 
+  // Last 6 months deposit and withdrawal calculation
+  const monthlyData = useMemo(() => {
+    const now = new Date();
+
+    const months = Array.from({ length: 6 }, (_, i) => {
+      const date = new Date(
+        now.getFullYear(),
+        now.getMonth() - 5 + i,
+        1
+      );
+
+      return {
+        key: `${date.getFullYear()}-${String(
+          date.getMonth() + 1
+        ).padStart(2, '0')}`,
+        label: date.toLocaleDateString('bn-BD', {
+          month: 'short',
+        }),
+        deposit: 0,
+        withdrawal: 0,
+      };
+    });
+
+    transactions.forEach((t) => {
+      if (!t.transaction_date) return;
+
+      const date = new Date(t.transaction_date);
+      if (isNaN(date.getTime())) return;
+
+      const key = `${date.getFullYear()}-${String(
+        date.getMonth() + 1
+      ).padStart(2, '0')}`;
+
+      const month = months.find(m => m.key === key);
+      if (!month) return;
+
+      const amount = Number(t.amount || 0);
+
+      if (t.transaction_type === 'deposit') {
+        month.deposit += amount;
+      } else if (t.transaction_type === 'withdrawal') {
+        month.withdrawal += amount;
+      }
+    });
+
+    return months;
+  }, [transactions]);
+
+  const maxAmount = Math.max(
+    ...monthlyData.map(m =>
+      Math.max(m.deposit, m.withdrawal)
+    ),
+    1
+  );
+
   const cardStyle: React.CSSProperties = {
     minHeight: '165px',
     boxSizing: 'border-box',
@@ -90,6 +145,71 @@ export default function BankDashboardPage() {
           margin-top: 28px;
         }
 
+        .bank-account-card-fixed:hover {
+          transform: translateY(-5px) !important;
+          box-shadow: 0 14px 28px rgba(15, 23, 42, 0.23) !important;
+        }
+
+        .bank-chart {
+          background: #ffffff;
+          border: 1px solid #e2e8f0;
+          border-radius: 18px;
+          padding: 22px;
+          margin-top: 30px;
+          box-shadow: 0 5px 18px rgba(15, 23, 42, 0.06);
+        }
+
+        .bank-chart-bars {
+          height: 230px;
+          display: grid;
+          grid-template-columns: repeat(6, minmax(0, 1fr));
+          gap: 12px;
+          align-items: end;
+          padding: 15px 5px 0;
+          border-bottom: 1px solid #cbd5e1;
+          background: repeating-linear-gradient(
+            to top,
+            transparent 0,
+            transparent 44px,
+            #e9eef5 45px,
+            transparent 46px
+          );
+        }
+
+        .bank-chart-month {
+          height: 100%;
+          display: flex;
+          flex-direction: column;
+          justify-content: flex-end;
+          align-items: center;
+          min-width: 0;
+        }
+
+        .bank-chart-pair {
+          width: 100%;
+          height: 100%;
+          display: flex;
+          align-items: end;
+          justify-content: center;
+          gap: 5px;
+        }
+
+        .bank-chart-bar {
+          width: 24%;
+          max-width: 35px;
+          min-width: 8px;
+          border-radius: 6px 6px 0 0;
+          transition: height .3s ease;
+        }
+
+        .bank-chart-label {
+          font-size: 12px;
+          color: #475569;
+          font-weight: 700;
+          margin-top: 9px;
+          white-space: nowrap;
+        }
+
         @media (max-width: 1050px) {
           .bank-dashboard-grid-fixed {
             grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -101,18 +221,10 @@ export default function BankDashboardPage() {
             grid-template-columns: repeat(2, minmax(0, 1fr));
             gap: 12px;
           }
-        }
 
-        .bank-account-card-fixed:hover {
-          transform: translateY(-5px) !important;
-          box-shadow: 0 14px 28px rgba(15, 23, 42, 0.23) !important;
-        }
-
-        @media (max-width: 650px) {
           .bank-account-card-fixed {
             min-height: 145px !important;
             padding: 15px !important;
-            border-radius: 14px !important;
           }
 
           .bank-name-fixed {
@@ -121,6 +233,23 @@ export default function BankDashboardPage() {
 
           .bank-balance-fixed {
             font-size: 19px !important;
+          }
+
+          .bank-chart {
+            padding: 13px;
+          }
+
+          .bank-chart-bars {
+            gap: 4px;
+            height: 190px;
+          }
+
+          .bank-chart-pair {
+            gap: 3px;
+          }
+
+          .bank-chart-label {
+            font-size: 10px;
           }
         }
       `}</style>
@@ -147,7 +276,6 @@ export default function BankDashboardPage() {
           Bank Dashboard
         </h1>
 
-        {/* Total Account */}
         <div
           style={{
             background: 'linear-gradient(135deg, #047857, #059669)',
@@ -159,46 +287,38 @@ export default function BankDashboardPage() {
             boxShadow: '0 8px 22px rgba(5, 150, 105, 0.2)',
           }}
         >
-          <div
-            style={{
-              fontSize: '13px',
-              fontWeight: 700,
-              color: '#ffffff',
-              letterSpacing: '0.5px',
-            }}
-          >
+          <div style={{
+            fontSize: '13px',
+            fontWeight: 700,
+            color: '#ffffff',
+          }}>
             TOTAL ACCOUNT
           </div>
 
-          <div
-            style={{
-              fontSize: '35px',
-              fontWeight: 800,
-              color: '#ffffff',
-              marginTop: '7px',
-            }}
-          >
+          <div style={{
+            fontSize: '35px',
+            fontWeight: 800,
+            color: '#ffffff',
+            marginTop: '7px',
+          }}>
             {loading ? '...' : accounts.length}
           </div>
         </div>
       </div>
 
-      {/* Error Message */}
       {message && (
-        <div
-          style={{
-            background: '#fee2e2',
-            color: '#991b1b',
-            padding: '13px 16px',
-            borderRadius: '10px',
-            marginBottom: '18px',
-          }}
-        >
+        <div style={{
+          background: '#fee2e2',
+          color: '#991b1b',
+          padding: '13px 16px',
+          borderRadius: '10px',
+          marginBottom: '18px',
+        }}>
           {message}
         </div>
       )}
 
-      {/* Add Bank Button */}
+      {/* Add Bank */}
       <Link
         href="/bank/accounts/new"
         style={{
@@ -220,31 +340,26 @@ export default function BankDashboardPage() {
 
       {/* Bank Cards */}
       {loading ? (
-        <div
-          style={{
-            padding: '35px',
-            textAlign: 'center',
-            color: '#64748b',
-          }}
-        >
+        <div style={{
+          padding: '35px',
+          textAlign: 'center',
+          color: '#64748b',
+        }}>
           Bank Account লোড হচ্ছে...
         </div>
       ) : accounts.length === 0 ? (
-        <div
-          style={{
-            padding: '40px 15px',
-            textAlign: 'center',
-            color: '#64748b',
-            background: '#ffffff',
-            borderRadius: '15px',
-            marginTop: '25px',
-          }}
-        >
+        <div style={{
+          padding: '40px 15px',
+          textAlign: 'center',
+          color: '#64748b',
+          background: '#ffffff',
+          borderRadius: '15px',
+          marginTop: '25px',
+        }}>
           এখনো কোনো Bank Account তৈরি করা হয়নি।
         </div>
       ) : (
         <div className="bank-dashboard-grid-fixed">
-
           {accounts.map((account, index) => {
             const bankTransactions = transactions.filter(
               t => t.bank_id === account.id
@@ -265,40 +380,21 @@ export default function BankDashboardPage() {
                   background: gradients[index % gradients.length],
                 }}
               >
-                {/* Decorative Circle */}
-                <div
-                  style={{
-                    position: 'absolute',
-                    width: '145px',
-                    height: '145px',
-                    borderRadius: '50%',
-                    background: 'rgba(255,255,255,0.10)',
-                    right: '-38px',
-                    top: '-50px',
-                    pointerEvents: 'none',
-                  }}
-                />
+                <div style={{
+                  position: 'absolute',
+                  width: '145px',
+                  height: '145px',
+                  borderRadius: '50%',
+                  background: 'rgba(255,255,255,0.10)',
+                  right: '-38px',
+                  top: '-50px',
+                  pointerEvents: 'none',
+                }} />
 
-                <div
-                  style={{
-                    position: 'absolute',
-                    width: '100px',
-                    height: '100px',
-                    borderRadius: '50%',
-                    background: 'rgba(255,255,255,0.08)',
-                    right: '35px',
-                    bottom: '-65px',
-                    pointerEvents: 'none',
-                  }}
-                />
-
-                {/* Bank Name */}
-                <div
-                  style={{
-                    position: 'relative',
-                    zIndex: 1,
-                  }}
-                >
+                <div style={{
+                  position: 'relative',
+                  zIndex: 1,
+                }}>
                   <div
                     className="bank-name-fixed"
                     style={{
@@ -314,23 +410,19 @@ export default function BankDashboardPage() {
                   </div>
                 </div>
 
-                {/* Balance */}
-                <div
-                  style={{
-                    position: 'relative',
-                    zIndex: 1,
-                    marginTop: '18px',
-                  }}
-                >
-                  <div
-                    style={{
-                      fontSize: '12px',
-                      fontWeight: 700,
-                      color: 'rgba(255,255,255,0.85)',
-                      letterSpacing: '0.8px',
-                      marginBottom: '7px',
-                    }}
-                  >
+                <div style={{
+                  position: 'relative',
+                  zIndex: 1,
+                  marginTop: '18px',
+                }}>
+                  <div style={{
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    color: '#ffffff',
+                    opacity: 0.9,
+                    letterSpacing: '0.8px',
+                    marginBottom: '7px',
+                  }}>
                     CURRENT BALANCE
                   </div>
 
@@ -348,13 +440,183 @@ export default function BankDashboardPage() {
                     ৳ {formatBankMoney(balance)}
                   </div>
                 </div>
-
               </Link>
             );
           })}
-
         </div>
       )}
+
+      {/* Monthly Deposit vs Withdrawal Graph */}
+      <div className="bank-chart">
+
+        <h2 style={{
+          fontSize: '20px',
+          fontWeight: 800,
+          color: '#172554',
+          margin: '0 0 8px',
+        }}>
+          Monthly Deposit vs Withdrawal
+        </h2>
+
+        <p style={{
+          fontSize: '13px',
+          color: '#64748b',
+          margin: '0 0 18px',
+        }}>
+          গত ৬ মাসের জমা ও উত্তোলনের হিসাব
+        </p>
+
+        {/* Legend */}
+        <div style={{
+          display: 'flex',
+          gap: '20px',
+          flexWrap: 'wrap',
+          marginBottom: '15px',
+        }}>
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '7px',
+            fontSize: '13px',
+            fontWeight: 700,
+            color: '#334155',
+          }}>
+            <span style={{
+              width: '12px',
+              height: '12px',
+              background: '#2563eb',
+              borderRadius: '3px',
+            }} />
+            Deposit (জমা)
+          </div>
+
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '7px',
+            fontSize: '13px',
+            fontWeight: 700,
+            color: '#334155',
+          }}>
+            <span style={{
+              width: '12px',
+              height: '12px',
+              background: '#ef4444',
+              borderRadius: '3px',
+            }} />
+            Withdrawal (উত্তোলন)
+          </div>
+        </div>
+
+        {/* Graph */}
+        <div className="bank-chart-bars">
+          {monthlyData.map((month) => {
+            const depositHeight =
+              (month.deposit / maxAmount) * 100;
+
+            const withdrawalHeight =
+              (month.withdrawal / maxAmount) * 100;
+
+            return (
+              <div
+                key={month.key}
+                className="bank-chart-month"
+                title={
+                  `${month.label}: জমা ৳${formatBankMoney(month.deposit)}, ` +
+                  `উত্তোলন ৳${formatBankMoney(month.withdrawal)}`
+                }
+              >
+                <div className="bank-chart-pair">
+
+                  <div
+                    className="bank-chart-bar"
+                    style={{
+                      height: `${depositHeight}%`,
+                      background: '#2563eb',
+                    }}
+                  />
+
+                  <div
+                    className="bank-chart-bar"
+                    style={{
+                      height: `${withdrawalHeight}%`,
+                      background: '#ef4444',
+                    }}
+                  />
+
+                </div>
+
+                <div className="bank-chart-label">
+                  {month.label}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Monthly Summary */}
+        <div style={{
+          marginTop: '20px',
+          display: 'grid',
+          gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+          gap: '12px',
+        }}>
+          <div style={{
+            background: '#eff6ff',
+            padding: '14px',
+            borderRadius: '12px',
+            borderLeft: '4px solid #2563eb',
+          }}>
+            <div style={{
+              color: '#1d4ed8',
+              fontSize: '12px',
+              fontWeight: 700,
+            }}>
+              মোট জমা (৬ মাস)
+            </div>
+
+            <div style={{
+              color: '#1e40af',
+              fontSize: '17px',
+              fontWeight: 800,
+              marginTop: '5px',
+              wordBreak: 'break-word',
+            }}>
+              ৳ {formatBankMoney(
+                monthlyData.reduce((s, m) => s + m.deposit, 0)
+              )}
+            </div>
+          </div>
+
+          <div style={{
+            background: '#fef2f2',
+            padding: '14px',
+            borderRadius: '12px',
+            borderLeft: '4px solid #ef4444',
+          }}>
+            <div style={{
+              color: '#dc2626',
+              fontSize: '12px',
+              fontWeight: 700,
+            }}>
+              মোট উত্তোলন (৬ মাস)
+            </div>
+
+            <div style={{
+              color: '#b91c1c',
+              fontSize: '17px',
+              fontWeight: 800,
+              marginTop: '5px',
+              wordBreak: 'break-word',
+            }}>
+              ৳ {formatBankMoney(
+                monthlyData.reduce((s, m) => s + m.withdrawal, 0)
+              )}
+            </div>
+          </div>
+        </div>
+
+      </div>
 
     </div>
   );
