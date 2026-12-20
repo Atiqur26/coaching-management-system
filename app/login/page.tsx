@@ -8,7 +8,9 @@ export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
   const [busy, setBusy] = useState(false);
+  const [resetBusy, setResetBusy] = useState(false);
   const [checking, setChecking] = useState(true);
 
   useEffect(() => {
@@ -44,6 +46,7 @@ export default function Login() {
 
     setBusy(true);
     setError('');
+    setSuccess('');
 
     try {
       const { error } = await supabase.auth.signInWithPassword({
@@ -63,6 +66,50 @@ export default function Login() {
       setError(err?.message || 'লগইন করতে সমস্যা হয়েছে।');
       setBusy(false);
     }
+  }
+
+  async function handleForgotPassword() {
+    setError('');
+    setSuccess('');
+
+    if (!email.trim()) {
+      setError('প্রথমে আপনার ইমেইল ঠিকানা লিখুন।');
+      return;
+    }
+
+    setResetBusy(true);
+
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(
+        email.trim(),
+        {
+          redirectTo:
+            'https://coaching-management-system-hazel.vercel.app/update-password'
+        }
+      );
+
+      if (error) {
+        if (error.message.toLowerCase().includes('rate limit')) {
+          setError(
+            'অনেকবার Recovery Email পাঠানোর চেষ্টা হয়েছে। কিছুক্ষণ অপেক্ষা করে আবার চেষ্টা করুন।'
+          );
+        } else {
+          setError(error.message);
+        }
+
+        setResetBusy(false);
+        return;
+      }
+
+      setSuccess(
+        'Password Reset Link আপনার ইমেইলে পাঠানো হয়েছে। ইমেইলের Inbox ও Spam ফোল্ডার দেখুন।'
+      );
+
+    } catch (err: any) {
+      setError(err?.message || 'Recovery Email পাঠানো যায়নি।');
+    }
+
+    setResetBusy(false);
   }
 
   if (checking) {
@@ -88,6 +135,22 @@ export default function Login() {
           <div className="notice">{error}</div>
         )}
 
+        {success && (
+          <div
+            style={{
+              background: '#f0fdf4',
+              color: '#15803d',
+              border: '1px solid #bbf7d0',
+              padding: 12,
+              borderRadius: 8,
+              fontSize: 14,
+              marginTop: 12
+            }}
+          >
+            {success}
+          </div>
+        )}
+
         <div className="field" style={{ marginTop: 20 }}>
           <label>ইমেইল</label>
 
@@ -110,6 +173,27 @@ export default function Login() {
             onChange={e => setPassword(e.target.value)}
             placeholder="পাসওয়ার্ড"
           />
+        </div>
+
+        <div style={{ textAlign: 'right', marginTop: 10 }}>
+          <button
+            type="button"
+            onClick={handleForgotPassword}
+            disabled={resetBusy}
+            style={{
+              border: 'none',
+              background: 'transparent',
+              color: '#2563eb',
+              cursor: resetBusy ? 'not-allowed' : 'pointer',
+              fontSize: 13,
+              fontWeight: 600,
+              padding: 0
+            }}
+          >
+            {resetBusy
+              ? 'Recovery Email পাঠানো হচ্ছে...'
+              : 'পাসওয়ার্ড ভুলে গেছেন?'}
+          </button>
         </div>
 
         <button
