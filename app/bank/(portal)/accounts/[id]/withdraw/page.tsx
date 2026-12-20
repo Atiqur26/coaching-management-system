@@ -1,6 +1,5 @@
+import TransactionForm from '@/components/bank/TransactionForm';
 
-import TransactionList from '@/components/bank/TransactionList';
-
-export default function BankWithdrawalsPage() {
-  return <TransactionList transactionType="withdrawal" />;
+export default function BankWithdrawalPage() {
+  return <TransactionForm transactionType="withdrawal" />;
 }
