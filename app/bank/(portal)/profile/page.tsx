@@ -12,17 +12,25 @@ export default function BankProfilePage() {
   const [avatar, setAvatar] = useState('');
   const [adminEmail, setAdminEmail] = useState('');
 
+  // Email states
   const [newEmail, setNewEmail] = useState('');
   const [emailPassword, setEmailPassword] = useState('');
   const [emailMessage, setEmailMessage] = useState('');
   const [emailLoading, setEmailLoading] = useState(false);
 
+  // Password states
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [passwordMessage, setPasswordMessage] = useState('');
   const [passwordLoading, setPasswordLoading] = useState(false);
 
+  // Password visibility
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+
+  // Load existing admin profile
   useEffect(() => {
     async function loadProfile() {
       const { data: userData, error: userError } =
@@ -52,6 +60,7 @@ export default function BankProfilePage() {
     loadProfile();
   }, []);
 
+  // Email update
   async function updateEmail() {
     setEmailMessage('');
 
@@ -114,6 +123,32 @@ export default function BankProfilePage() {
     }
   }
 
+  // Password strength calculation
+  const passwordScore = [
+    newPassword.length >= 8,
+    /[A-Z]/.test(newPassword),
+    /[a-z]/.test(newPassword),
+    /[0-9]/.test(newPassword),
+    /[^A-Za-z0-9]/.test(newPassword),
+  ].filter(Boolean).length;
+
+  const passwordStrength =
+    !newPassword ? 'none' :
+    passwordScore <= 2 ? 'LOW' :
+    passwordScore <= 4 ? 'MEDIUM' :
+    'STRONG';
+
+  const strengthPercent =
+    passwordStrength === 'LOW' ? '33%' :
+    passwordStrength === 'MEDIUM' ? '66%' :
+    passwordStrength === 'STRONG' ? '100%' : '0%';
+
+  const strengthColor =
+    passwordStrength === 'LOW' ? '#dc2626' :
+    passwordStrength === 'MEDIUM' ? '#f59e0b' :
+    passwordStrength === 'STRONG' ? '#16a34a' : '#e2e8f0';
+
+  // Password update
   async function updatePassword() {
     setPasswordMessage('');
 
@@ -131,7 +166,7 @@ export default function BankProfilePage() {
 
     if (!strong) {
       setPasswordMessage(
-        'Strong Password দিন: ৮ অক্ষর, বড় ও ছোট হাতের অক্ষর, সংখ্যা এবং Special Character।'
+        'Strong Password দিন: কমপক্ষে ৮ অক্ষর, বড় ও ছোট হাতের অক্ষর, সংখ্যা এবং Special Character প্রয়োজন।'
       );
       return;
     }
@@ -180,6 +215,10 @@ export default function BankProfilePage() {
       setNewPassword('');
       setConfirmPassword('');
 
+      setShowCurrentPassword(false);
+      setShowNewPassword(false);
+      setShowConfirmPassword(false);
+
     } catch (error: any) {
       setPasswordMessage(
         error.message || 'Password পরিবর্তন করা যায়নি।'
@@ -189,22 +228,7 @@ export default function BankProfilePage() {
     }
   }
 
-  const passwordStrength = (() => {
-    if (!newPassword) return 'none';
-
-    const score = [
-      newPassword.length >= 8,
-      /[A-Z]/.test(newPassword),
-      /[a-z]/.test(newPassword),
-      /[0-9]/.test(newPassword),
-      /[^A-Za-z0-9]/.test(newPassword),
-    ].filter(Boolean).length;
-
-    if (score === 5) return 'STRONG';
-    if (score >= 3) return 'MEDIUM';
-    return 'LOW';
-  })();
-
+  // Common input style
   const inputStyle: React.CSSProperties = {
     width: '100%',
     boxSizing: 'border-box',
@@ -227,6 +251,17 @@ export default function BankProfilePage() {
     fontSize: '14px',
   };
 
+  const eyeStyle: React.CSSProperties = {
+    position: 'absolute',
+    right: '12px',
+    top: '35px',
+    border: 'none',
+    background: 'transparent',
+    cursor: 'pointer',
+    fontSize: '19px',
+    padding: '4px',
+  };
+
   if (loading) {
     return (
       <div className="bank-loading">
@@ -238,6 +273,7 @@ export default function BankProfilePage() {
   return (
     <div style={{ maxWidth: '1000px', margin: '0 auto' }}>
 
+      {/* Page Heading */}
       <div style={{
         display: 'flex',
         justifyContent: 'space-between',
@@ -352,7 +388,7 @@ export default function BankProfilePage() {
         </div>
       </section>
 
-      {/* Change Email */}
+      {/* Email Change */}
       <section style={panelStyle}>
         <h2 style={headingStyle}>Login Email পরিবর্তন</h2>
 
@@ -398,11 +434,9 @@ export default function BankProfilePage() {
           <div style={{
             ...messageStyle,
             background: emailMessage.includes('Confirmation Link')
-              ? '#dcfce7'
-              : '#fee2e2',
+              ? '#dcfce7' : '#fee2e2',
             color: emailMessage.includes('Confirmation Link')
-              ? '#166534'
-              : '#991b1b',
+              ? '#166534' : '#991b1b',
           }}>
             {emailMessage}
           </div>
@@ -420,70 +454,136 @@ export default function BankProfilePage() {
         </button>
       </section>
 
-      {/* Change Password */}
+      {/* Password Change */}
       <section style={panelStyle}>
         <h2 style={headingStyle}>Login Password পরিবর্তন</h2>
 
-        <div style={fieldStyle}>
-          <label>বর্তমান Password</label>
+        {/* Current Password */}
+        <div style={{ position: 'relative', marginBottom: '17px' }}>
+          <label style={labelStyle}>
+            বর্তমান Password
+          </label>
+
           <input
-            type="password"
+            type={showCurrentPassword ? 'text' : 'password'}
             value={currentPassword}
             onChange={e => setCurrentPassword(e.target.value)}
             placeholder="Current Password"
             autoComplete="current-password"
-            style={inputStyle}
+            style={{ ...inputStyle, paddingRight: '48px' }}
           />
+
+          <button
+            type="button"
+            onClick={() => setShowCurrentPassword(!showCurrentPassword)}
+            style={eyeStyle}
+            aria-label="Toggle current password visibility"
+          >
+            {showCurrentPassword ? '🙈' : '👁️'}
+          </button>
         </div>
 
-        <div style={fieldStyle}>
-          <label>নতুন Password</label>
+        {/* New Password */}
+        <div style={{ position: 'relative', marginBottom: '10px' }}>
+          <label style={labelStyle}>
+            নতুন Password
+          </label>
+
           <input
-            type="password"
+            type={showNewPassword ? 'text' : 'password'}
             value={newPassword}
             onChange={e => setNewPassword(e.target.value)}
-            placeholder="New Password"
+            placeholder="New Password (At least 8 characters)"
             autoComplete="new-password"
-            style={inputStyle}
+            style={{ ...inputStyle, paddingRight: '48px' }}
           />
+
+          <button
+            type="button"
+            onClick={() => setShowNewPassword(!showNewPassword)}
+            style={eyeStyle}
+            aria-label="Toggle new password visibility"
+          >
+            {showNewPassword ? '🙈' : '👁️'}
+          </button>
         </div>
 
+        {/* Password Strength Bar */}
         {newPassword && (
-          <div style={{
-            fontWeight: 800,
-            fontSize: '13px',
-            marginBottom: '15px',
-            color: passwordStrength === 'STRONG'
-              ? '#15803d'
-              : passwordStrength === 'MEDIUM'
-              ? '#d97706'
-              : '#dc2626',
-          }}>
-            Password Strength: {passwordStrength}
+          <div style={{ marginBottom: '20px' }}>
+
+            <div style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              fontSize: '13px',
+              fontWeight: 800,
+              marginBottom: '7px',
+              color: strengthColor,
+            }}>
+              <span>Password Strength</span>
+              <span>{passwordStrength}</span>
+            </div>
+
+            <div style={{
+              height: '9px',
+              width: '100%',
+              background: '#e2e8f0',
+              borderRadius: '20px',
+              overflow: 'hidden',
+            }}>
+              <div style={{
+                width: strengthPercent,
+                height: '100%',
+                background: strengthColor,
+                borderRadius: '20px',
+                transition: 'all 0.3s ease',
+              }} />
+            </div>
+
+            <small style={{
+              color: '#64748b',
+              display: 'block',
+              marginTop: '7px',
+              lineHeight: 1.6,
+            }}>
+              কমপক্ষে ৮ অক্ষর, বড় হাতের অক্ষর, ছোট হাতের অক্ষর,
+              সংখ্যা ও Special Character ব্যবহার করুন।
+            </small>
           </div>
         )}
 
-        <div style={fieldStyle}>
-          <label>নতুন Password নিশ্চিত করুন</label>
+        {/* Confirm Password */}
+        <div style={{ position: 'relative', marginBottom: '17px' }}>
+          <label style={labelStyle}>
+            নতুন Password নিশ্চিত করুন
+          </label>
+
           <input
-            type="password"
+            type={showConfirmPassword ? 'text' : 'password'}
             value={confirmPassword}
             onChange={e => setConfirmPassword(e.target.value)}
             placeholder="Confirm New Password"
             autoComplete="new-password"
-            style={inputStyle}
+            style={{ ...inputStyle, paddingRight: '48px' }}
           />
+
+          <button
+            type="button"
+            onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+            style={eyeStyle}
+            aria-label="Toggle confirm password visibility"
+          >
+            {showConfirmPassword ? '🙈' : '👁️'}
+          </button>
         </div>
 
         {passwordMessage && (
           <div style={{
             ...messageStyle,
             background: passwordMessage.includes('সফলভাবে')
-              ? '#dcfce7'
-              : '#fee2e2',
+              ? '#dcfce7' : '#fee2e2',
             color: passwordMessage.includes('সফলভাবে')
-              ? '#166534'
-              : '#991b1b',
+              ? '#166534' : '#991b1b',
           }}>
             {passwordMessage}
           </div>
@@ -498,19 +598,22 @@ export default function BankProfilePage() {
           style={{
             ...buttonStyle,
             background: passwordStrength === 'STRONG'
-              ? '#15803d'
-              : '#94a3b8',
+              ? '#15803d' : '#94a3b8',
             opacity: passwordLoading ? 0.6 : 1,
+            cursor: passwordStrength === 'STRONG' && !passwordLoading
+              ? 'pointer' : 'not-allowed',
           }}
         >
           {passwordLoading ? 'Updating...' : 'Update Password'}
         </button>
+
       </section>
 
     </div>
   );
 }
 
+// Shared styles
 const panelStyle: React.CSSProperties = {
   background: '#ffffff',
   border: '1px solid #e8edf4',
@@ -534,6 +637,14 @@ const fieldStyle: React.CSSProperties = {
   marginBottom: '17px',
   fontSize: '14px',
   fontWeight: 700,
+  color: '#334155',
+};
+
+const labelStyle: React.CSSProperties = {
+  display: 'block',
+  marginBottom: '7px',
+  fontWeight: 700,
+  fontSize: '14px',
   color: '#334155',
 };
 
