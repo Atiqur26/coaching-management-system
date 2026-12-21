@@ -1,3 +1,4 @@
+
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 
@@ -22,17 +23,26 @@ export async function middleware(request: NextRequest) {
     }
   );
 
+  const pathname = request.nextUrl.pathname;
+
+  // Public pages: Login and Password Reset
+  const isPublicPath =
+    pathname === '/login' ||
+    pathname === '/update-password';
+
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user && !request.nextUrl.pathname.startsWith('/login')) {
+  // Not logged in: allow public pages only
+  if (!user && !isPublicPath) {
     return NextResponse.redirect(
       new URL('/login', request.url)
     );
   }
 
-  if (user && request.nextUrl.pathname === '/login') {
+  // Already logged in: redirect Login to Dashboard
+  if (user && pathname === '/login') {
     return NextResponse.redirect(
       new URL('/dashboard', request.url)
     );
