@@ -1,39 +1,44 @@
 
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 
 export default function AdminProfile() {
   const [userId, setUserId] = useState('');
   const [email, setEmail] = useState('');
-
   const [name, setName] = useState('');
   const [avatar, setAvatar] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState('');
 
   const [newEmail, setNewEmail] = useState('');
-  const [emailOtp, setEmailOtp] = useState('');
-  const [emailOtpSent, setEmailOtpSent] = useState(false);
 
-  const [passwordOtp, setPasswordOtp] = useState('');
+  const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [passwordOtpSent, setPasswordOtpSent] = useState(false);
+
+  const [showCurrent, setShowCurrent] = useState(false);
+  const [showNew, setShowNew] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
   const [message, setMessage] = useState('');
-  const [messageType, setMessageType] = useState<'success' | 'error'>('success');
+  const [messageType, setMessageType] =
+    useState<'success' | 'error'>('success');
 
-  function showMessage(text: string, type: 'success' | 'error') {
+  function showMessage(
+    text: string,
+    type: 'success' | 'error'
+  ) {
     setMessage(text);
     setMessageType(type);
   }
 
-  // Load Admin Profile
+  // Load profile
   useEffect(() => {
     async function loadProfile() {
       try {
@@ -93,8 +98,44 @@ export default function AdminProfile() {
     loadProfile();
   }, []);
 
-  // Save Name and Profile Picture
-  async function saveProfile(e: React.FormEvent) {
+  // Selected image preview
+  useEffect(() => {
+    if (!selectedFile) {
+      setPreview('');
+      return;
+    }
+
+    const url = URL.createObjectURL(selectedFile);
+    setPreview(url);
+
+    return () => URL.revokeObjectURL(url);
+  }, [selectedFile]);
+
+  // Password strength
+  const strength = [
+    newPassword.length >= 8,
+    /[A-Z]/.test(newPassword),
+    /[a-z]/.test(newPassword),
+    /[0-9]/.test(newPassword),
+    /[^A-Za-z0-9]/.test(newPassword),
+  ].filter(Boolean).length;
+
+  const strengthText =
+    newPassword.length < 8 || strength <= 2
+      ? 'LOW'
+      : strength <= 4
+        ? 'MEDIUM'
+        : 'STRONG';
+
+  const strengthColor =
+    strengthText === 'LOW'
+      ? '#dc2626'
+      : strengthText === 'MEDIUM'
+        ? '#eab308'
+        : '#16a34a';
+
+  // Save profile and picture
+  async function saveProfile(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
 
     if (!userId) return;
@@ -110,7 +151,6 @@ export default function AdminProfile() {
     try {
       let avatarUrl = avatar;
 
-      // Upload Picture
       if (selectedFile) {
         if (!selectedFile.type.startsWith('image/')) {
           throw new Error('শুধু Image ফাইল Upload করা যাবে।');
@@ -123,8 +163,7 @@ export default function AdminProfile() {
         const extension =
           selectedFile.name.split('.').pop()?.toLowerCase() || 'jpg';
 
-        const filePath =
-          `${userId}/${Date.now()}.${extension}`;
+        const filePath = `${userId}/${Date.now()}.${extension}`;
 
         const { error: uploadError } = await supabase.storage
           .from('admin-avatars')
@@ -142,7 +181,6 @@ export default function AdminProfile() {
         avatarUrl = publicData.publicUrl;
       }
 
-      // Save Profile
       const { error } = await supabase
         .from('admin_profiles')
         .upsert({
@@ -162,7 +200,6 @@ export default function AdminProfile() {
       );
 
       showMessage('Admin Profile সফলভাবে আপডেট হয়েছে।', 'success');
-
     } catch (error: any) {
       showMessage(
         error.message || 'Profile আপডেট করা যায়নি।',
@@ -173,16 +210,18 @@ export default function AdminProfile() {
     }
   }
 
-  // Send OTP to New Email
-  async function sendEmailOtp(e: React.FormEvent) {
+  // Update email without OTP
+  async function updateEmail(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
 
-    if (!newEmail.trim()) {
+    const cleanEmail = newEmail.trim().toLowerCase();
+
+    if (!cleanEmail) {
       showMessage('নতুন Email লিখুন।', 'error');
       return;
     }
 
-    if (newEmail.trim().toLowerCase() === email.toLowerCase()) {
+    if (cleanEmail === email.toLowerCase()) {
       showMessage('নতুন Email বর্তমান Email-এর মতোই।', 'error');
       return;
     }
@@ -192,98 +231,20 @@ export default function AdminProfile() {
 
     try {
       const { error } = await supabase.auth.updateUser({
-        email: newEmail.trim(),
+        email: cleanEmail,
       });
 
       if (error) throw error;
 
-      setEmailOtpSent(true);
-
-      showMessage(
-        'নতুন Email-এ OTP পাঠানো হয়েছে। Inbox দেখুন।',
-        'success'
-      );
-
-    } catch (error: any) {
-      showMessage(
-        error.message || 'OTP পাঠানো যায়নি।',
-        'error'
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  // Verify New Email OTP
-  async function verifyEmailOtp(e: React.FormEvent) {
-    e.preventDefault();
-
-    if (!emailOtp.trim()) {
-      showMessage('Email OTP লিখুন।', 'error');
-      return;
-    }
-
-    setSaving(true);
-    setMessage('');
-
-    try {
-      const { error } = await supabase.auth.verifyOtp({
-        email: newEmail.trim(),
-        token: emailOtp.trim(),
-        type: 'email_change',
-      });
-
-      if (error) throw error;
-
-      setEmail(newEmail.trim());
       setNewEmail('');
-      setEmailOtp('');
-      setEmailOtpSent(false);
-
-      showMessage('Login Email সফলভাবে পরিবর্তন হয়েছে।', 'success');
-
-    } catch (error: any) {
-      showMessage(
-        error.message || 'OTP সঠিক নয় অথবা মেয়াদ শেষ হয়েছে।',
-        'error'
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  // Send Password Reset OTP to Current Email
-  async function sendPasswordOtp(e: React.FormEvent) {
-    e.preventDefault();
-
-    if (!email) {
-      showMessage('বর্তমান Login Email পাওয়া যায়নি।', 'error');
-      return;
-    }
-
-    setSaving(true);
-    setMessage('');
-
-    try {
-      const { error } = await supabase.auth.resetPasswordForEmail(
-        email,
-        {
-          redirectTo: `${window.location.origin}/profile`,
-        }
-      );
-
-      if (error) throw error;
-
-      setPasswordOtpSent(true);
 
       showMessage(
-        'আপনার বর্তমান Email-এ Password OTP পাঠানো হয়েছে।',
+        'Email পরিবর্তনের অনুরোধ গ্রহণ করা হয়েছে। Supabase Email Confirmation চালু থাকলে নতুন Email-এর Confirmation Link ব্যবহার করতে হবে।',
         'success'
       );
-
     } catch (error: any) {
       showMessage(
-        error.message || 'Password OTP পাঠানো যায়নি।',
+        error.message || 'Email পরিবর্তন করা যায়নি।',
         'error'
       );
     } finally {
@@ -291,22 +252,27 @@ export default function AdminProfile() {
     }
   }
 
-  // Verify OTP and Change Password
-  async function changePassword(e: React.FormEvent) {
+  // Change password without OTP
+  async function changePassword(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
 
-    if (!passwordOtp.trim()) {
-      showMessage('Password OTP লিখুন।', 'error');
+    if (!currentPassword) {
+      showMessage('বর্তমান Password লিখুন।', 'error');
       return;
     }
 
-    if (newPassword.length < 6) {
-      showMessage('Password কমপক্ষে ৬ অক্ষরের হতে হবে।', 'error');
+    if (newPassword.length < 8) {
+      showMessage('নতুন Password কমপক্ষে ৮ অক্ষরের হতে হবে।', 'error');
       return;
     }
 
     if (newPassword !== confirmPassword) {
-      showMessage('দুইটি Password মিলছে না।', 'error');
+      showMessage('নতুন Password ও Confirm Password মিলছে না।', 'error');
+      return;
+    }
+
+    if (currentPassword === newPassword) {
+      showMessage('নতুন Password বর্তমান Password-এর মতো হতে পারবে না।', 'error');
       return;
     }
 
@@ -314,30 +280,37 @@ export default function AdminProfile() {
     setMessage('');
 
     try {
-      const { error: otpError } = await supabase.auth.verifyOtp({
-        email,
-        token: passwordOtp.trim(),
-        type: 'recovery',
-      });
+      // Verify current password
+      const { error: verifyError } =
+        await supabase.auth.signInWithPassword({
+          email,
+          password: currentPassword,
+        });
 
-      if (otpError) throw otpError;
+      if (verifyError) {
+        throw new Error('বর্তমান Password সঠিক নয়।');
+      }
 
-      const { error: passwordError } = await supabase.auth.updateUser({
-        password: newPassword,
-      });
+      // Update password
+      const { error: updateError } =
+        await supabase.auth.updateUser({
+          password: newPassword,
+        });
 
-      if (passwordError) throw passwordError;
+      if (updateError) throw updateError;
 
-      setPasswordOtp('');
+      setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      setPasswordOtpSent(false);
+
+      setShowCurrent(false);
+      setShowNew(false);
+      setShowConfirm(false);
 
       showMessage('Password সফলভাবে পরিবর্তন হয়েছে।', 'success');
-
     } catch (error: any) {
       showMessage(
-        error.message || 'OTP অথবা Password সঠিক নয়।',
+        error.message || 'Password পরিবর্তন করা যায়নি।',
         'error'
       );
     } finally {
@@ -349,6 +322,57 @@ export default function AdminProfile() {
     return (
       <div className="card">
         Profile লোড হচ্ছে...
+      </div>
+    );
+  }
+
+  const passwordInputStyle = {
+    width: '100%',
+    boxSizing: 'border-box' as const,
+    padding: '12px',
+    paddingRight: '48px',
+  };
+
+  function passwordField(
+    label: string,
+    value: string,
+    setValue: (value: string) => void,
+    visible: boolean,
+    setVisible: (value: boolean) => void,
+    placeholder: string
+  ) {
+    return (
+      <div className="field" style={{ marginTop: 15 }}>
+        <label>{label}</label>
+        <div style={{ position: 'relative' }}>
+          <input
+            type={visible ? 'text' : 'password'}
+            value={value}
+            onChange={e => setValue(e.target.value)}
+            placeholder={placeholder}
+            style={passwordInputStyle}
+            required
+            minLength={label === 'বর্তমান Password' ? undefined : 8}
+            autoComplete="new-password"
+          />
+          <button
+            type="button"
+            onClick={() => setVisible(!visible)}
+            aria-label={visible ? 'Hide password' : 'Show password'}
+            style={{
+              position: 'absolute',
+              right: 10,
+              top: '50%',
+              transform: 'translateY(-50%)',
+              border: 0,
+              background: 'transparent',
+              cursor: 'pointer',
+              fontSize: 18,
+            }}
+          >
+            {visible ? '🙈' : '👁️'}
+          </button>
+        </div>
       </div>
     );
   }
@@ -375,8 +399,10 @@ export default function AdminProfile() {
             marginBottom: 18,
             padding: 12,
             borderRadius: 8,
-            background: messageType === 'success' ? '#dcfce7' : '#fee2e2',
-            color: messageType === 'success' ? '#166534' : '#991b1b',
+            background:
+              messageType === 'success' ? '#dcfce7' : '#fee2e2',
+            color:
+              messageType === 'success' ? '#166534' : '#991b1b',
           }}
         >
           {message}
@@ -398,21 +424,10 @@ export default function AdminProfile() {
             marginBottom: 20,
           }}
         >
-          {selectedFile ? (
+          {preview || avatar ? (
             <img
-              src={URL.createObjectURL(selectedFile)}
-              alt="Selected Profile"
-              style={{
-                width: 100,
-                height: 100,
-                borderRadius: '50%',
-                objectFit: 'cover',
-              }}
-            />
-          ) : avatar ? (
-            <img
-              src={avatar}
-              alt="Admin"
+              src={preview || avatar}
+              alt="Admin Profile"
               style={{
                 width: 100,
                 height: 100,
@@ -483,76 +498,32 @@ export default function AdminProfile() {
           Login Email পরিবর্তন
         </h2>
 
-        <div className="field">
-          <label>বর্তমান Login Email</label>
-          <input
-            type="email"
-            value={email}
-            readOnly
-          />
-        </div>
+        <form onSubmit={updateEmail}>
+          <div className="field">
+            <label>বর্তমান Login Email</label>
+            <input type="email" value={email} readOnly />
+          </div>
 
-        {!emailOtpSent ? (
-          <form onSubmit={sendEmailOtp}>
-            <div className="field" style={{ marginTop: 15 }}>
-              <label>নতুন Email</label>
-              <input
-                type="email"
-                value={newEmail}
-                onChange={e => setNewEmail(e.target.value)}
-                placeholder="নতুন Email লিখুন"
-                required
-              />
-            </div>
+          <div className="field" style={{ marginTop: 15 }}>
+            <label>নতুন Email</label>
+            <input
+              type="email"
+              value={newEmail}
+              onChange={e => setNewEmail(e.target.value)}
+              placeholder="নতুন Email লিখুন"
+              required
+            />
+          </div>
 
-            <button
-              type="submit"
-              className="btn"
-              disabled={saving}
-              style={{ marginTop: 15 }}
-            >
-              {saving ? 'OTP পাঠানো হচ্ছে...' : 'Send Email OTP'}
-            </button>
-          </form>
-        ) : (
-          <form onSubmit={verifyEmailOtp}>
-            <p className="muted">
-              {newEmail} ঠিকানায় পাঠানো OTP লিখুন।
-            </p>
-
-            <div className="field">
-              <label>Email OTP</label>
-              <input
-                type="text"
-                value={emailOtp}
-                onChange={e => setEmailOtp(e.target.value)}
-                placeholder="OTP লিখুন"
-                required
-              />
-            </div>
-
-            <button
-              type="submit"
-              className="btn"
-              disabled={saving}
-              style={{ marginTop: 15 }}
-            >
-              {saving ? 'যাচাই হচ্ছে...' : 'Verify OTP & Change Email'}
-            </button>
-
-            <button
-              type="button"
-              className="btn secondary"
-              onClick={() => {
-                setEmailOtpSent(false);
-                setEmailOtp('');
-              }}
-              style={{ marginTop: 10, marginLeft: 10 }}
-            >
-              Cancel
-            </button>
-          </form>
-        )}
+          <button
+            type="submit"
+            className="btn"
+            disabled={saving}
+            style={{ marginTop: 15 }}
+          >
+            {saving ? 'Updating...' : 'Update Email'}
+          </button>
+        </form>
       </div>
 
       {/* Password Change */}
@@ -561,86 +532,69 @@ export default function AdminProfile() {
           Password পরিবর্তন
         </h2>
 
-        <div className="field">
-          <label>OTP পাঠানো হবে এই Email-এ</label>
-          <input
-            type="email"
-            value={email}
-            readOnly
-          />
-        </div>
-
-        {!passwordOtpSent ? (
-          <button
-            type="button"
-            className="btn"
-            onClick={sendPasswordOtp}
-            disabled={saving}
-            style={{ marginTop: 15 }}
-          >
-            {saving ? 'OTP পাঠানো হচ্ছে...' : 'Send Password OTP'}
-          </button>
-        ) : (
-          <form onSubmit={changePassword}>
-            <div className="field" style={{ marginTop: 15 }}>
-              <label>Email OTP</label>
-              <input
-                type="text"
-                value={passwordOtp}
-                onChange={e => setPasswordOtp(e.target.value)}
-                placeholder="Email OTP লিখুন"
-                required
-              />
-            </div>
-
-            <div className="field" style={{ marginTop: 15 }}>
-              <label>নতুন Password</label>
-              <input
-                type="password"
-                value={newPassword}
-                onChange={e => setNewPassword(e.target.value)}
-                placeholder="নতুন Password"
-                minLength={6}
-                required
-              />
-            </div>
-
-            <div className="field" style={{ marginTop: 15 }}>
-              <label>নতুন Password আবার লিখুন</label>
-              <input
-                type="password"
-                value={confirmPassword}
-                onChange={e => setConfirmPassword(e.target.value)}
-                placeholder="Confirm Password"
-                minLength={6}
-                required
-              />
-            </div>
-
-            <button
-              type="submit"
-              className="btn"
-              disabled={saving}
-              style={{ marginTop: 15 }}
-            >
-              {saving ? 'পরিবর্তন হচ্ছে...' : 'Verify OTP & Change Password'}
-            </button>
-
-            <button
-              type="button"
-              className="btn secondary"
-              onClick={() => {
-                setPasswordOtpSent(false);
-                setPasswordOtp('');
-                setNewPassword('');
-                setConfirmPassword('');
-              }}
-              style={{ marginTop: 10, marginLeft: 10 }}
-            >
-              Cancel
-            </button>
-          </form>
+        {passwordField(
+          'বর্তমান Password',
+          currentPassword,
+          setCurrentPassword,
+          showCurrent,
+          setShowCurrent,
+          'বর্তমান Password লিখুন'
         )}
+
+        {passwordField(
+          'নতুন Password',
+          newPassword,
+          setNewPassword,
+          showNew,
+          setShowNew,
+          'কমপক্ষে ৮ অক্ষর'
+        )}
+
+        {newPassword && (
+          <div style={{ marginTop: 12 }}>
+            <div
+              style={{
+                height: 7,
+                background: '#e2e8f0',
+                borderRadius: 10,
+                overflow: 'hidden',
+                marginBottom: 6,
+              }}
+            >
+              <div
+                style={{
+                  height: '100%',
+                  width: `${(strength / 5) * 100}%`,
+                  background: strengthColor,
+                  transition: 'width .2s',
+                }}
+              />
+            </div>
+
+            <small style={{ color: strengthColor, fontWeight: 700 }}>
+              Password Strength: {strengthText}
+            </small>
+          </div>
+        )}
+
+        {passwordField(
+          'নতুন Password নিশ্চিত করুন',
+          confirmPassword,
+          setConfirmPassword,
+          showConfirm,
+          setShowConfirm,
+          'নতুন Password আবার লিখুন'
+        )}
+
+        <button
+          type="button"
+          className="btn"
+          disabled={saving}
+          onClick={changePassword as any}
+          style={{ marginTop: 18 }}
+        >
+          {saving ? 'পরিবর্তন হচ্ছে...' : 'Update Password'}
+        </button>
       </div>
     </div>
   );
