@@ -11,6 +11,9 @@ const links: [string, string, string][] = [
   ['/dashboard', '▦', 'ড্যাশবোর্ড'],
   ['/students/new', '＋', 'শিক্ষার্থী যোগ'],
   ['/students', '♙', 'শিক্ষার্থী তালিকা'],
+
+  ['/courses', '📚', 'Course Management'],
+
   ['/subjects', '∑', 'Honours Subject Management'],
   ['/payments', '৳', 'পেমেন্ট ও আয়'],
   ['/payment-list', '▤', 'Payment List'],
@@ -39,12 +42,10 @@ export default function DashboardLayout({
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // পেজ পরিবর্তন হলে Mobile Menu বন্ধ হবে
   useEffect(() => {
     setMobileMenuOpen(false);
   }, [path]);
 
-  // Mobile Menu খোলা থাকলে body scroll বন্ধ
   useEffect(() => {
     if (mobileMenuOpen) {
       document.body.style.overflow = 'hidden';
@@ -57,7 +58,6 @@ export default function DashboardLayout({
     };
   }, [mobileMenuOpen]);
 
-  // সময় অনুযায়ী Greeting ও Color
   function updateGreeting() {
     const hour = Number(
       new Intl.DateTimeFormat('en-US', {
@@ -82,7 +82,6 @@ export default function DashboardLayout({
     }
   }
 
-  // Admin Profile Load
   async function loadAdminProfile(userId: string, user: any) {
     const { data, error } = await supabase
       .from('admin_profiles')
@@ -120,7 +119,6 @@ export default function DashboardLayout({
     setAdminName(name);
   }
 
-  // Session Verification
   useEffect(() => {
     let active = true;
 
@@ -174,7 +172,6 @@ export default function DashboardLayout({
     };
   }, []);
 
-  // প্রতি মিনিটে Greeting Update
   useEffect(() => {
     updateGreeting();
 
@@ -185,7 +182,6 @@ export default function DashboardLayout({
     return () => window.clearInterval(timer);
   }, []);
 
-  // Logout
   async function logout() {
     if (loggingOut) return;
 
@@ -220,7 +216,6 @@ export default function DashboardLayout({
   return (
     <div className="shell">
 
-      {/* Mobile Overlay */}
       {mobileMenuOpen && (
         <button
           type="button"
@@ -230,7 +225,6 @@ export default function DashboardLayout({
         />
       )}
 
-      {/* Sidebar */}
       <aside
         className={`sidebar ${
           mobileMenuOpen ? 'sidebar-open' : ''
@@ -279,15 +273,12 @@ export default function DashboardLayout({
         </div>
       </aside>
 
-      {/* Main */}
       <div className="main">
 
-        {/* Header */}
         <header className="topbar">
 
           <div className="header-left">
 
-            {/* Mobile Hamburger */}
             <button
               type="button"
               className="mobile-menu-toggle"
@@ -306,7 +297,6 @@ export default function DashboardLayout({
             </strong>
           </div>
 
-          {/* Admin Profile */}
           <div className="header-right">
 
             <Link
@@ -341,7 +331,6 @@ export default function DashboardLayout({
           </div>
         </header>
 
-        {/* Page Content */}
         <div className="content">
           {children}
         </div>
