@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useEffect, useState } from 'react';
@@ -27,8 +28,11 @@ export default function CourseManagement() {
   const [monthlyFee, setMonthlyFee] = useState('0');
 
   const [editingId, setEditingId] = useState('');
+  const [selectedCourses, setSelectedCourses] = useState<string[]>([]);
+
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [msg, setMsg] = useState('');
 
   async function loadCourses() {
@@ -78,7 +82,10 @@ export default function CourseManagement() {
       return;
     }
 
-    if (Number(monthlyFee) < 0 || !Number.isFinite(Number(monthlyFee))) {
+    if (
+      !Number.isFinite(Number(monthlyFee)) ||
+      Number(monthlyFee) < 0
+    ) {
       setMsg('সঠিক Monthly Fee লিখুন।');
       return;
     }
@@ -114,7 +121,11 @@ export default function CourseManagement() {
       return;
     }
 
-    setMsg(editingId ? 'Course সফলভাবে Update হয়েছে।' : 'নতুন Course যোগ হয়েছে।');
+    setMsg(
+      editingId
+        ? 'Course সফলভাবে Update হয়েছে।'
+        : 'নতুন Course যোগ হয়েছে।'
+    );
 
     resetForm();
     await loadCourses();
@@ -165,6 +176,108 @@ export default function CourseManagement() {
     setStudents((data || []) as Student[]);
   }
 
+  // Select All / Deselect All
+  function toggleSelectAll(checked: boolean) {
+    setSelectedCourses(
+      checked ? courses.map(course => course.id) : []
+    );
+  }
+
+  // Multiple Course Delete
+  async function deleteSelectedCourses() {
+    if (selectedCourses.length === 0) {
+      setMsg('প্রথমে Course নির্বাচন করুন।');
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `আপনি কি ${selectedCourses.length}টি Course Delete করতে চান?\n\nযেসব Course-এর অধীনে শিক্ষার্থী আছে, সেগুলো Delete হবে না।`
+    );
+
+    if (!confirmed) return;
+
+    setDeleting(true);
+    setMsg('');
+
+    const selectedNames = courses
+      .filter(course => selectedCourses.includes(course.id))
+      .map(course => course.name);
+
+    // Check enrolled students
+    const { data: enrolledStudents, error: checkError } =
+      await supabase
+        .from('students')
+        .select('program')
+        .in('program', selectedNames);
+
+    if (checkError) {
+      setMsg('শিক্ষার্থী যাচাই করতে সমস্যা: ' + checkError.message);
+      setDeleting(false);
+      return;
+    }
+
+    const usedNames = [
+      ...new Set(
+        (enrolledStudents || []).map(x => x.program)
+      )
+    ];
+
+    const deletableIds = courses
+      .filter(
+        course =>
+          selectedCourses.includes(course.id) &&
+          !usedNames.includes(course.name)
+      )
+      .map(course => course.id);
+
+    if (deletableIds.length === 0) {
+      setMsg(
+        'নির্বাচিত Course-গুলোর সবগুলোর অধীনে শিক্ষার্থী রয়েছে। Delete করা যাবে না।'
+      );
+      setDeleting(false);
+      return;
+    }
+
+    const { error } = await supabase
+      .from('courses')
+      .delete()
+      .in('id', deletableIds);
+
+    if (error) {
+      setMsg('Course Delete করতে সমস্যা: ' + error.message);
+      setDeleting(false);
+      return;
+    }
+
+    const deletedCount = deletableIds.length;
+    const skippedCount = selectedCourses.length - deletedCount;
+
+    setSelectedCourses([]);
+
+    if (
+      selectedCourse &&
+      deletableIds.includes(selectedCourse.id)
+    ) {
+      setSelectedCourse(null);
+      setStudents([]);
+    }
+
+    await loadCourses();
+
+    setMsg(
+      `${deletedCount}টি Course সফলভাবে Delete হয়েছে।` +
+      (skippedCount > 0
+        ? ` শিক্ষার্থী থাকা ${skippedCount}টি Course Delete করা হয়নি।`
+        : '')
+    );
+
+    setDeleting(false);
+  }
+
+  const allSelected =
+    courses.length > 0 &&
+    selectedCourses.length === courses.length;
+
   return (
     <>
       <div className="pagehead">
@@ -176,8 +289,11 @@ export default function CourseManagement() {
         </div>
       </div>
 
+      {/* Add / Edit Course */}
       <form className="panel" onSubmit={saveCourse}>
-        <h2>{editingId ? 'Course Edit করুন' : 'নতুন Course যোগ করুন'}</h2>
+        <h2>
+          {editingId ? 'Course Edit করুন' : 'নতুন Course যোগ করুন'}
+        </h2>
 
         <div className="formgrid">
           <div className="field">
@@ -214,10 +330,21 @@ export default function CourseManagement() {
           </div>
         </div>
 
-        {msg && <div className="notice">{msg}</div>}
+        {msg && (
+          <div className="notice" style={{ marginTop: 15 }}>
+            {msg}
+          </div>
+        )}
 
-        <div style={{ display: 'flex', gap: 10, marginTop: 20 }}>
-          <button className="btn" disabled={busy}>
+        <div
+          style={{
+            display: 'flex',
+            gap: 10,
+            marginTop: 20,
+            flexWrap: 'wrap'
+          }}
+        >
+          <button className="btn" disabled={busy || deleting}>
             {busy
               ? 'সংরক্ষণ হচ্ছে...'
               : editingId
@@ -238,8 +365,53 @@ export default function CourseManagement() {
         </div>
       </form>
 
+      {/* Course List */}
       <div className="panel" style={{ marginTop: 20 }}>
         <h2>Course List</h2>
+
+        {/* Multiple Select / Delete */}
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 10,
+            flexWrap: 'wrap',
+            marginBottom: 15
+          }}
+        >
+          <label
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 7,
+              cursor: 'pointer'
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={allSelected}
+              onChange={e => toggleSelectAll(e.target.checked)}
+              disabled={loading || courses.length === 0}
+            />
+            Select All ({selectedCourses.length}/{courses.length})
+          </label>
+
+          <button
+            type="button"
+            className="btn"
+            disabled={
+              selectedCourses.length === 0 ||
+              deleting ||
+              loading
+            }
+            onClick={deleteSelectedCourses}
+          >
+            {deleting
+              ? 'Deleting...'
+              : `Delete Selected (${selectedCourses.length})`}
+          </button>
+        </div>
 
         {loading ? (
           <p className="muted">Course লোড হচ্ছে...</p>
@@ -247,29 +419,92 @@ export default function CourseManagement() {
           <p className="muted">কোনো Course পাওয়া যায়নি।</p>
         ) : (
           <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <table
+              style={{
+                width: '100%',
+                borderCollapse: 'collapse'
+              }}
+            >
               <thead>
                 <tr>
-                  <th style={{ textAlign: 'left', padding: 10 }}>Course Name</th>
-                  <th style={{ textAlign: 'left', padding: 10 }}>Class / Year</th>
-                  <th style={{ textAlign: 'right', padding: 10 }}>Monthly Fee</th>
-                  <th style={{ textAlign: 'center', padding: 10 }}>Status</th>
-                  <th style={{ textAlign: 'center', padding: 10 }}>Action</th>
+                  <th style={{ padding: 10, textAlign: 'center' }}>
+                    Select
+                  </th>
+                  <th style={{ textAlign: 'left', padding: 10 }}>
+                    Course Name
+                  </th>
+                  <th style={{ textAlign: 'left', padding: 10 }}>
+                    Class / Year
+                  </th>
+                  <th style={{ textAlign: 'right', padding: 10 }}>
+                    Monthly Fee
+                  </th>
+                  <th style={{ textAlign: 'center', padding: 10 }}>
+                    Status
+                  </th>
+                  <th style={{ textAlign: 'center', padding: 10 }}>
+                    Action
+                  </th>
                 </tr>
               </thead>
 
               <tbody>
                 {courses.map(course => (
                   <tr key={course.id}>
-                    <td style={{ padding: 10 }}>{course.name}</td>
-                    <td style={{ padding: 10 }}>{course.class_year || '—'}</td>
-                    <td style={{ padding: 10, textAlign: 'right' }}>
-                      ৳ {Number(course.monthly_fee || 0).toLocaleString('en-BD')}
+                    <td
+                      style={{
+                        padding: 10,
+                        textAlign: 'center'
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedCourses.includes(course.id)}
+                        onChange={e =>
+                          setSelectedCourses(old =>
+                            e.target.checked
+                              ? [...old, course.id]
+                              : old.filter(id => id !== course.id)
+                          )
+                        }
+                      />
                     </td>
-                    <td style={{ padding: 10, textAlign: 'center' }}>
+
+                    <td style={{ padding: 10 }}>
+                      {course.name}
+                    </td>
+
+                    <td style={{ padding: 10 }}>
+                      {course.class_year || '—'}
+                    </td>
+
+                    <td
+                      style={{
+                        padding: 10,
+                        textAlign: 'right'
+                      }}
+                    >
+                      ৳{' '}
+                      {Number(course.monthly_fee || 0).toLocaleString(
+                        'en-BD'
+                      )}
+                    </td>
+
+                    <td
+                      style={{
+                        padding: 10,
+                        textAlign: 'center'
+                      }}
+                    >
                       {course.active ? 'Active' : 'Inactive'}
                     </td>
-                    <td style={{ padding: 10, textAlign: 'center' }}>
+
+                    <td
+                      style={{
+                        padding: 10,
+                        textAlign: 'center'
+                      }}
+                    >
                       <div
                         style={{
                           display: 'flex',
@@ -311,6 +546,7 @@ export default function CourseManagement() {
         )}
       </div>
 
+      {/* Student List */}
       {selectedCourse && (
         <div className="panel" style={{ marginTop: 20 }}>
           <div
@@ -323,7 +559,9 @@ export default function CourseManagement() {
           >
             <div>
               <h2>{selectedCourse.name}</h2>
-              <div className="muted">এই Course-এর শিক্ষার্থী তালিকা</div>
+              <div className="muted">
+                এই Course-এর শিক্ষার্থী তালিকা
+              </div>
             </div>
 
             <button
@@ -344,18 +582,32 @@ export default function CourseManagement() {
             </p>
           ) : (
             <div style={{ overflowX: 'auto', marginTop: 15 }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <table
+                style={{
+                  width: '100%',
+                  borderCollapse: 'collapse'
+                }}
+              >
                 <thead>
                   <tr>
-                    <th style={{ textAlign: 'left', padding: 10 }}>নাম</th>
-                    <th style={{ textAlign: 'left', padding: 10 }}>মোবাইল</th>
+                    <th style={{ textAlign: 'left', padding: 10 }}>
+                      নাম
+                    </th>
+                    <th style={{ textAlign: 'left', padding: 10 }}>
+                      মোবাইল
+                    </th>
                   </tr>
                 </thead>
+
                 <tbody>
                   {students.map(student => (
                     <tr key={student.id}>
-                      <td style={{ padding: 10 }}>{student.name}</td>
-                      <td style={{ padding: 10 }}>{student.phone || '—'}</td>
+                      <td style={{ padding: 10 }}>
+                        {student.name}
+                      </td>
+                      <td style={{ padding: 10 }}>
+                        {student.phone || '—'}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
