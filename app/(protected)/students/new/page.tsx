@@ -34,10 +34,22 @@ export default function NewStudent() {
   const [busy, setBusy] = useState(false);
 
   function change(k: string, v: string) {
+    if (k === 'program') {
+      const course = courses.find(x => x.name === v);
+
+      setF(p => ({
+        ...p,
+        program: v,
+        monthly_fee: String(course?.monthly_fee ?? 0),
+        subject_id: ''
+      }));
+      return;
+    }
+
     setF(p => ({ ...p, [k]: v }));
   }
 
-  // Load Active Courses from Database
+  // Load Active Courses
   useEffect(() => {
     async function loadCourses() {
       setCoursesLoading(true);
@@ -60,16 +72,22 @@ export default function NewStudent() {
 
       setCourses(list);
 
-      if (list.length > 0) {
+      const defaultCourse =
+        list.find(x => x.name === 'Mathematics 1st Year') ||
+        list[0];
+
+      if (defaultCourse) {
         setF(p => ({
           ...p,
-          program: list.some(x => x.name === p.program)
-            ? p.program
-            : list.find(x => x.name === 'Mathematics 1st Year')?.name
-              || list[0].name
+          program: defaultCourse.name,
+          monthly_fee: String(defaultCourse.monthly_fee || 0)
         }));
       } else {
-        setF(p => ({ ...p, program: '' }));
+        setF(p => ({
+          ...p,
+          program: '',
+          monthly_fee: '0'
+        }));
       }
 
       setCoursesLoading(false);
@@ -99,7 +117,7 @@ export default function NewStudent() {
       if (cancelled) return;
 
       if (error) {
-        setMsg(error.message);
+        setMsg('Subject লোড করতে সমস্যা: ' + error.message);
         setSubjects([]);
         return;
       }
@@ -124,6 +142,15 @@ export default function NewStudent() {
       return;
     }
 
+    const validCourse = courses.find(
+      x => x.name === f.program && x.active
+    );
+
+    if (!validCourse) {
+      setMsg('নির্বাচিত Course পাওয়া যাচ্ছে না। আবার Course নির্বাচন করুন।');
+      return;
+    }
+
     setBusy(true);
     setMsg('');
 
@@ -133,6 +160,7 @@ export default function NewStudent() {
       .from('students')
       .insert({
         ...f,
+        program: validCourse.name,
         subject_id: selected[0] || null,
         monthly_fee: Number(f.monthly_fee || 0),
         student_code: 'STU-' + Date.now().toString().slice(-8)
@@ -142,7 +170,7 @@ export default function NewStudent() {
 
     if (error) {
       setBusy(false);
-      setMsg(error.message);
+      setMsg('শিক্ষার্থী সংরক্ষণ হয়নি: ' + error.message);
       return;
     }
 
@@ -171,16 +199,18 @@ export default function NewStudent() {
     setMsg('শিক্ষার্থী ও নির্বাচিত বিষয়গুলো সফলভাবে সংরক্ষণ হয়েছে।');
     setSelected([]);
 
+    const defaultCourse =
+      courses.find(x => x.name === 'Mathematics 1st Year') ||
+      courses[0];
+
     setF({
       name: '',
       phone: '',
       guardian_name: '',
       guardian_phone: '',
-      program: courses.some(x => x.name === 'Mathematics 1st Year')
-        ? 'Mathematics 1st Year'
-        : courses[0]?.name || '',
+      program: defaultCourse?.name || '',
       subject_id: '',
-      monthly_fee: '0',
+      monthly_fee: String(defaultCourse?.monthly_fee || 0),
       join_date: new Date().toISOString().slice(0, 10),
       address: ''
     });
@@ -281,7 +311,7 @@ export default function NewStudent() {
           </div>
 
           <div className="field">
-            <label>মোট মাসিক ফি (নিজে লিখুন)</label>
+            <label>মোট মাসিক ফি</label>
             <input
               type="number"
               min="0"
@@ -307,7 +337,12 @@ export default function NewStudent() {
 
         <button
           className="btn"
-          disabled={busy || coursesLoading || !f.name.trim() || !f.program}
+          disabled={
+            busy ||
+            coursesLoading ||
+            !f.name.trim() ||
+            !f.program
+          }
           style={{ marginTop: 20 }}
         >
           {busy ? 'সংরক্ষণ হচ্ছে...' : 'শিক্ষার্থী সংরক্ষণ'}
