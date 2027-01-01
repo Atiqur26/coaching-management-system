@@ -4,21 +4,24 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 
-const programs = [
-  'Mathematics 1st Year',
-  'Mathematics 2nd Year',
-  'Honours 1st Year',
-  'Honours 2nd Year',
-  'Computer'
-];
+type Course = {
+  id: string;
+  name: string;
+  class_year: string;
+  monthly_fee: number;
+  active: boolean;
+};
 
 export default function NewStudent() {
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [coursesLoading, setCoursesLoading] = useState(true);
+
   const [f, setF] = useState({
     name: '',
     phone: '',
     guardian_name: '',
     guardian_phone: '',
-    program: programs[0],
+    program: '',
     subject_id: '',
     monthly_fee: '0',
     join_date: new Date().toISOString().slice(0, 10),
@@ -34,14 +37,66 @@ export default function NewStudent() {
     setF(p => ({ ...p, [k]: v }));
   }
 
+  // Load Active Courses from Database
   useEffect(() => {
-    (async () => {
+    async function loadCourses() {
+      setCoursesLoading(true);
+      setMsg('');
+
+      const { data, error } = await supabase
+        .from('courses')
+        .select('id,name,class_year,monthly_fee,active')
+        .eq('active', true)
+        .order('name');
+
+      if (error) {
+        setMsg('Course লোড করতে সমস্যা: ' + error.message);
+        setCourses([]);
+        setCoursesLoading(false);
+        return;
+      }
+
+      const list = (data || []) as Course[];
+
+      setCourses(list);
+
+      if (list.length > 0) {
+        setF(p => ({
+          ...p,
+          program: list.some(x => x.name === p.program)
+            ? p.program
+            : list.find(x => x.name === 'Mathematics 1st Year')?.name
+              || list[0].name
+        }));
+      } else {
+        setF(p => ({ ...p, program: '' }));
+      }
+
+      setCoursesLoading(false);
+    }
+
+    loadCourses();
+  }, []);
+
+  // Load Subjects according to selected Course
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadSubjects() {
+      if (!f.program) {
+        setSubjects([]);
+        setSelected([]);
+        return;
+      }
+
       const { data, error } = await supabase
         .from('subjects')
         .select('id,name,monthly_fee')
         .eq('program', f.program)
         .eq('active', true)
         .order('name');
+
+      if (cancelled) return;
 
       if (error) {
         setMsg(error.message);
@@ -52,11 +107,23 @@ export default function NewStudent() {
       setSubjects(data || []);
       setSelected([]);
       setF(p => ({ ...p, subject_id: '' }));
-    })();
+    }
+
+    loadSubjects();
+
+    return () => {
+      cancelled = true;
+    };
   }, [f.program]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+
+    if (!f.program) {
+      setMsg('প্রথমে Course নির্বাচন করুন।');
+      return;
+    }
+
     setBusy(true);
     setMsg('');
 
@@ -109,7 +176,9 @@ export default function NewStudent() {
       phone: '',
       guardian_name: '',
       guardian_phone: '',
-      program: programs[0],
+      program: courses.some(x => x.name === 'Mathematics 1st Year')
+        ? 'Mathematics 1st Year'
+        : courses[0]?.name || '',
       subject_id: '',
       monthly_fee: '0',
       join_date: new Date().toISOString().slice(0, 10),
@@ -152,12 +221,19 @@ export default function NewStudent() {
             <select
               value={f.program}
               onChange={e => change('program', e.target.value)}
+              disabled={coursesLoading || courses.length === 0}
             >
-              {programs.map(x => (
-                <option key={x} value={x}>
-                  {x}
-                </option>
-              ))}
+              {coursesLoading ? (
+                <option value="">Course লোড হচ্ছে...</option>
+              ) : courses.length === 0 ? (
+                <option value="">কোনো Active Course নেই</option>
+              ) : (
+                courses.map(x => (
+                  <option key={x.id} value={x.name}>
+                    {x.name}
+                  </option>
+                ))
+              )}
             </select>
           </div>
 
@@ -197,7 +273,7 @@ export default function NewStudent() {
               ))}
             </div>
 
-            {!subjects.length && (
+            {!coursesLoading && f.program && !subjects.length && (
               <small className="muted">
                 এই কোর্সে বিষয় নেই। Subject Management থেকে যোগ করুন।
               </small>
@@ -231,7 +307,7 @@ export default function NewStudent() {
 
         <button
           className="btn"
-          disabled={busy || !f.name.trim()}
+          disabled={busy || coursesLoading || !f.name.trim() || !f.program}
           style={{ marginTop: 20 }}
         >
           {busy ? 'সংরক্ষণ হচ্ছে...' : 'শিক্ষার্থী সংরক্ষণ'}
